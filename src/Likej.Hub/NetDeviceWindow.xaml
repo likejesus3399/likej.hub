@@ -1,0 +1,201 @@
+<Window x:Class="Likej.Hub.NetDeviceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="裝置紀錄"
+        Width="720" Height="760"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextMainBrush}"
+        FontFamily="{StaticResource UiFont}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="0"
+                            CornerRadius="0"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource BgBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="54" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="#0D141B" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <TextBlock Text="&#xE81C;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource CyanBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="裝置紀錄" FontSize="13" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Style="{StaticResource ChromeButton}"
+                        ToolTip="關閉"
+                        Click="Close_Click"
+                        Margin="0,0,6,0"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" />
+                </Button>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="24,20,24,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="12" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="14" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Style="{StaticResource Card}" Padding="18,15">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse x:Name="AccentDot" Width="9" Height="9" Fill="{StaticResource CyanBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock x:Name="NameText" Grid.Column="1" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Border x:Name="StateChip" Grid.Column="2" CornerRadius="10" Padding="8,2" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <TextBlock x:Name="StateText" FontSize="11" />
+                            </Border>
+                        </Grid>
+                        <TextBlock x:Name="AddressText" Style="{StaticResource MonoText}" FontSize="11" Margin="19,6,0,0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="LinkText" FontSize="11.5" Foreground="{StaticResource TextMainBrush}" Margin="19,7,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="TopText" FontSize="11" Foreground="{StaticResource TextDimBrush}" Margin="19,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource Card}" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="攔截次數" Style="{StaticResource MutedText}" />
+                            <TextBlock x:Name="DropsText" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="Wi-Fi 連線" Style="{StaticResource MutedText}" />
+                            <TextBlock x:Name="AssocText" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="4" Style="{StaticResource Card}" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="DHCP 配發" Style="{StaticResource MutedText}" />
+                            <TextBlock x:Name="DhcpText" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="6" Style="{StaticResource Card}" Padding="14,10">
+                        <StackPanel>
+                            <TextBlock Text="最近活動" Style="{StaticResource MutedText}" />
+                            <TextBlock x:Name="LastText" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="4" Style="{StaticResource Card}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Margin="18,14,18,11">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="上線／離線紀錄" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock Text="把路由器偵測與 syslog 的 Wi-Fi 事件合併，新的在上面。"
+                                           Style="{StaticResource MutedText}"
+                                           FontSize="11"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+                            <Grid>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="18,6,12,10">
+                                    <ItemsControl x:Name="TimelineList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="98" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Time}" Style="{StaticResource MonoText}" FontSize="11" VerticalAlignment="Center" />
+                                                        <Border Grid.Column="1"
+                                                                Background="{Binding SourceBg}"
+                                                                CornerRadius="4"
+                                                                Padding="6,1"
+                                                                Margin="0,0,10,0"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Source}" FontSize="10.5" Foreground="{Binding SourceBrush}" />
+                                                        </Border>
+                                                        <TextBlock Grid.Column="2"
+                                                                   Text="{Binding Text}"
+                                                                   FontSize="12"
+                                                                   Foreground="{StaticResource TextMainBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <TextBlock x:Name="EmptyText"
+                                           Text="還沒有可用的上線／離線紀錄。"
+                                           Style="{StaticResource MutedText}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="UpdatedText" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="重新整理" Style="{StaticResource GhostButton}" Click="Refresh_Click" Margin="0,0,8,0" />
+                        <Button Content="關閉" Style="{StaticResource GhostButton}" Click="Close_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

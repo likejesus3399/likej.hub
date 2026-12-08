@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="Likej.Hub/Likej.Hub.csproj" />
+    <Project Path="Likej.Hub.Core/Likej.Hub.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../tests/RouterProbe/RouterProbe.csproj" />
+  </Folder>
+</Solution>

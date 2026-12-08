@@ -1,0 +1,223 @@
+<Window x:Class="Likej.Hub.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="設定"
+        Width="540" Height="948"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextMainBrush}"
+        FontFamily="{StaticResource UiFont}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="0"
+                            CornerRadius="0"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource BgBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="#0D141B" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource CyanBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="設定" FontSize="13" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Style="{StaticResource ChromeButton}"
+                        ToolTip="關閉"
+                        Click="Close_Click"
+                        Margin="0,0,6,0"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" />
+                </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="28,22,28,10">
+                    <TextBlock Text="路由器連線" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock Text="設定路由器的本機管理介面連線。密碼只會儲存在這台電腦。"
+                               Style="{StaticResource MutedText}"
+                               TextWrapping="Wrap"
+                               LineHeight="19"
+                               Margin="0,6,0,24" />
+
+                    <TextBlock Text="路由器類型" Style="{StaticResource FieldLabel}" />
+                    <ComboBox x:Name="ProviderBox"
+                              Style="{StaticResource DarkCombo}"
+                              SelectionChanged="Provider_SelectionChanged">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayName}"
+                                           FontSize="13"
+                                           Foreground="{StaticResource TextMainBrush}"
+                                           VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock x:Name="ProviderFeatureText"
+                               Style="{StaticResource MutedText}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="2,7,0,0" />
+
+                    <TextBlock Text="路由器網址" Style="{StaticResource FieldLabel}" Margin="0,18,0,7" />
+                    <TextBox x:Name="UrlBox" Height="40" />
+
+                    <TextBlock Text="顯示名稱" Style="{StaticResource FieldLabel}" Margin="0,18,0,7" />
+                    <TextBox x:Name="NameBox" Height="40" ToolTip="例如 一樓路由器、書房 AP" />
+                    <TextBlock Text="留空時顯示路由器位址；多台路由器時用來分辨通知與紀錄。"
+                               Style="{StaticResource MutedText}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="0,7,0,0" />
+
+                    <TextBlock Text="Syslog 來源 IP（選填）" Style="{StaticResource FieldLabel}" Margin="0,18,0,7" />
+                    <TextBox x:Name="SourceBox" Height="40" ToolTip="例如 192.168.1.1；留空時自動用路由器網址的主機" />
+                    <TextBlock Text="多台路由器時，程式用這個位址判斷 syslog 是哪一台送來的；留空會用網址的主機。"
+                               Style="{StaticResource MutedText}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="0,7,0,0" />
+
+                    <TextBlock Text="帳號" Style="{StaticResource FieldLabel}" Margin="0,18,0,7" />
+                    <TextBox x:Name="UserBox" Height="40" />
+
+                    <TextBlock Text="密碼" Style="{StaticResource FieldLabel}" Margin="0,18,0,7" />
+                    <PasswordBox x:Name="PassBox" Height="40" />
+
+                    <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,24,0,0" />
+
+                    <TextBlock Text="路由器 Syslog 導向" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,5" />
+                    <TextBlock Text="把路由器的系統事件送到這台電腦。埠固定為 UDP 514，這裡只需要設定接收的 IP。"
+                               Style="{StaticResource MutedText}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,14" />
+
+                    <TextBlock Text="導向位址" Style="{StaticResource FieldLabel}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="RouterSyslogBox"
+                                 Height="40"
+                                 ToolTip="例如 192.168.1.10，也就是這台電腦在區網中的位址" />
+                        <Button x:Name="SyslogLocalButton"
+                                Grid.Column="1"
+                                Content="帶入本機 IP"
+                                Style="{StaticResource GhostButton}"
+                                Click="SyslogLocal_Click"
+                                Margin="8,0,0,0" />
+                        <Button x:Name="SyslogApplyButton"
+                                Grid.Column="2"
+                                Content="套用"
+                                Style="{StaticResource PrimaryButton}"
+                                Click="SyslogApply_Click"
+                                Margin="8,0,0,0" />
+                    </Grid>
+                    <TextBlock x:Name="SyslogStatusText"
+                               Style="{StaticResource MutedText}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="2,8,0,0" />
+
+                    <TextBlock Text="資料存放於 %LOCALAPPDATA%\Likej\Hub。"
+                               Style="{StaticResource MutedText}"
+                               FontSize="11"
+                               Margin="0,18,0,0" />
+
+                    <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,22,0,0" />
+
+                    <TextBlock Text="背景與通知" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,5" />
+                    <TextBlock Text="監控在背景持續執行，關閉視窗不等於結束程式。"
+                               Style="{StaticResource MutedText}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,14" />
+
+                    <CheckBox x:Name="NotifyNewDeviceBox"
+                              Style="{StaticResource OptionCheck}"
+                              Content="新裝置連上網路時通知"
+                              Margin="0,0,0,13" />
+                    <CheckBox x:Name="NotifyOfflineBox"
+                              Style="{StaticResource OptionCheck}"
+                              Content="裝置離線時通知"
+                              Margin="0,0,0,13" />
+                    <CheckBox x:Name="NotifyLinkBox"
+                              Style="{StaticResource OptionCheck}"
+                              Content="外網中斷與恢復時通知"
+                              Margin="0,0,0,13" />
+                    <CheckBox x:Name="TrayBox"
+                              Style="{StaticResource OptionCheck}"
+                              Content="關閉視窗時縮到系統匣，繼續監控"
+                              Margin="0,0,0,13" />
+                    <CheckBox x:Name="AutostartBox"
+                              Style="{StaticResource OptionCheck}"
+                              Content="開機時自動啟動（縮到系統匣）"
+                              Margin="0,0,0,13" />
+                    <CheckBox x:Name="AutoRecordBox"
+                              Style="{StaticResource OptionCheck}"
+                              Content="自動接收路由器事件（網路紀錄）"
+                              Margin="0,0,0,4" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="28,16">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock x:Name="StatusText"
+                               FontSize="12"
+                               Foreground="{StaticResource TextDimBrush}"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               Margin="0,0,12,0" />
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="DeleteButton"
+                                Content="移除這台"
+                                Style="{StaticResource GhostButton}"
+                                Foreground="#FF9A9A"
+                                Click="Delete_Click"
+                                Visibility="Collapsed"
+                                Margin="0,0,8,0" />
+                        <Button x:Name="TestButton"
+                                Content="測試連線"
+                                Style="{StaticResource GhostButton}"
+                                Click="Test_Click"
+                                Margin="0,0,8,0" />
+                        <Button Content="取消"
+                                Style="{StaticResource GhostButton}"
+                                Click="Cancel_Click"
+                                Margin="0,0,8,0" />
+                        <Button x:Name="SaveButton"
+                                Content="儲存"
+                                Style="{StaticResource PrimaryButton}"
+                                Click="Save_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

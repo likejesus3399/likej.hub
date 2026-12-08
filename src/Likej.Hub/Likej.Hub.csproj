@@ -1,0 +1,42 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Likej.Hub</AssemblyName>
+    <RootNamespace>Likej.Hub</RootNamespace>
+    <Product>控制中心</Product>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\hub.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Likej.Hub.Core\Likej.Hub.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- UseWindowsForms 會自動加入 WinForms 的 implicit using，會跟 WPF 的 Brush／Application 撞名 -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\hub.ico" />
+    <Resource Include="Assets\hub-32.png" />
+    <Resource Include="Assets\hub-64.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 海康 HCNetSDK：只補 ISAPI 做不到的焦距／光圈，隨程式一起複製到輸出。 -->
+    <Content Include="..\..\native\HCNetSDK\**\*">
+      <Link>HCNetSDK\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

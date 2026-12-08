@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Likej.Hub.Core</RootNamespace>
+    <AssemblyName>Likej.Hub.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 流量整形腳本：路由器被重置後由程式自動補回。 -->
+    <EmbeddedResource Include="..\..\router-ax3000t\qos\likej-qos.sh" LogicalName="likej-qos.sh" />
+    <EmbeddedResource Include="..\..\router-ax3000t\qos\likej-qos.init" LogicalName="likej-qos.init" />
+  </ItemGroup>
+</Project>

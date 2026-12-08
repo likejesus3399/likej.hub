@@ -1,0 +1,19 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+
+# Firmware dumps and images (large binaries, not source)
+router-ax3000t/backup/
+*.bin
+*.img
+*.itb
+*.ubi
+
+# Router firmware/backup notes (kept locally only)
+router-ax3000t/
+
+# Logs
+*.log

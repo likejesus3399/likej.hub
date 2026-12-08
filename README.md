@@ -1,29 +1,41 @@
+> 敬畏耶和華是智慧的開端，認識至聖者便是聰明。
+>
+> The fear of the LORD is the beginning of wisdom, and knowledge of the Holy One is understanding.
+>
+> — 箴言 9:10 / Proverbs 9:10
+
 # likej.hub
 
-Windows 控制中心。第一個模組是 D-Link DIR-822 路由器，之後會陸續加入其他功能。
+Windows 控制中心：整合路由器管理（D-Link DIR-822、OpenWrt）、網路裝置監控與 Hikvision 攝影機檢視。
 
 ## 目錄
 
-- `src/Likej.Hub`：WPF 主程式（自訂視窗框、深色主題、總覽／裝置／WAN／LAN／Wi-Fi／過濾／埠轉發／排程／網路紀錄，側邊另有攝影機模組）
-- `src/Likej.Hub.Core`：路由器 HNAP、裝置辨識、上下線紀錄等核心邏輯
+- `src/Likej.Hub`：WPF 主程式（自訂視窗框、深色主題、總覽／裝置／WAN／LAN／Wi-Fi／過濾／埠轉發／排程／網路紀錄，另有 LAN／無線／QoS 設定視窗與攝影機模組）
+- `src/Likej.Hub.Core`：路由器 HNAP／ubus、裝置辨識、上下線紀錄等核心邏輯
 - `src/Likej.Hub.Core/Routers`：路由器提供者介面（`IRouterProvider`），換分享器時只要新增一個實作
+- `src/Likej.Hub.Core/Resources`：內嵌的 OpenWrt QoS 腳本（需要時安裝到路由器 `/etc`）
 - `src/Likej.Hub.slnx`：方案檔
-- `tests/RouterProbe`：不經 UI、直接讀取路由器的測試工具
+- `tests/RouterProbe`：不經 UI、直接讀取 D-Link 路由器的測試工具
 - `tools/IconGen`：產生程式圖示（深色圓角底＋青色十字），輸出到 `src/Likej.Hub/Assets`
-- `bin`：發佈後的執行檔
+- `native/HCNetSDK`：海康威視原生 SDK（焦距／光圈等 ISAPI 做不到的控制）
+- `bin`：`publish.cmd` 的輸出（單一執行檔，不進版控）
 - `start.bat`：從專案目錄啟動 `bin\Likej.Hub.exe`（含環境檢查）
 - `publish.ps1` / `publish.cmd`：關閉執行中的程式後重新發佈到 `bin`
 
 ## 建置
 
+需求：Windows 10／11、.NET 10 SDK；攝影機即時影像另外需要 `ffmpeg`（放在 `PATH`）。
+
 ```powershell
 dotnet build src\Likej.Hub.slnx -v minimal
 ```
 
-## 測試路由器
+## 測試路由器（D-Link HNAP）
+
+以下工具直接走 D-Link HNAP，只適用 DIR-822；OpenWrt 沒有對應的 CLI。
 
 ```powershell
-dotnet run --project tests\RouterProbe\RouterProbe.csproj -- http://192.168.1.1 Admin <REDACTED>
+dotnet run --project tests\RouterProbe\RouterProbe.csproj -- http://192.168.1.1 Admin <密碼>
 ```
 
 直接呼叫單一 HNAP 動作（診斷用）：
@@ -59,9 +71,19 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --set-re
 dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-reboot
 ```
 
+## 支援的路由器
+
+| 類型 | 介面 | 實測 | 備註 |
+| --- | --- | --- | --- |
+| D-Link DIR-822 C1 | HNAP（HMAC-MD5） | 是 | 部分寫入功能受韌體限制，例如埠轉發與 DHCP 保留各 24 筆 |
+| OpenWrt | ubus／uci | 小米 AX3000T + OpenWrt 25.x | Wi-Fi／LAN／QoS 可直接寫入；個別裝置流量只涵蓋 Wi-Fi |
+
+設定視窗的「路由器類型」選單可以切換；新增機型只要實作 `IRouterProvider` 並在
+`RouterProviders.Registry` 註冊。
+
 ## 運作方式
 
-- 透過路由器本機 HNAP 介面登入（HMAC-MD5 challenge），不經過雲端。
+- 透過路由器本機介面登入（D-Link 走 HNAP 的 HMAC-MD5 challenge、OpenWrt 走 ubus），不經過雲端。
 - 線上判斷：Wi-Fi 關聯、ICMP ping、本機自身；只看 ARP 殘留不算上線。
 - 裝置 IP：先看這台電腦的 ARP 表，查不到時用路由器的 DHCP 用戶端租約補齊；離線裝置沒有租約時
   仍可能顯示「IP ?」。路由器有時不提供 Wi-Fi 用戶端的 IP，這時就只能靠 ARP 或 DHCP 事件。
@@ -72,19 +94,20 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   也就是手機、平板、手錶常見的私人 Wi-Fi 位址；這類位址無法用來判斷品牌或機型。
   有線電腦與較舊的裝置通常還是使用真實的 IEEE 位址，不會出現這個標籤。
 - 上下線紀錄：每次更新（30 秒）取樣，保留最近 60 筆轉換；程式關閉期間的變化會在下次開啟時記錄。
-- PPPoE 重新撥號：WAN 分頁可只重連 WAN（需確認，中斷約 30～60 秒）。作法是呼叫
-  韌體的 `RenewWanConnection`（`PPPoEDisconnect` → `PPPoEConnect`），不改寫帳密或任何設定；
-  回來後自動重讀並比對外部 IP。
+- PPPoE 重新撥號：WAN 分頁可只重連 WAN（需確認，中斷約 30～60 秒）。D-Link 呼叫韌體的
+  `RenewWanConnection`（`PPPoEDisconnect` → `PPPoEConnect`），OpenWrt 則是透過 ubus 重新啟動
+  network 服務；不改寫帳密或任何設定，回來後自動重讀並比對外部 IP。
 - 重新啟動路由器：WAN 分頁提供重開機（需確認，中斷約 1～2 分鐘），回來後自動重讀並比對外部 IP；
   不改寫任何 WAN／Wi-Fi／防火牆設定。
-- 流量：讀 `GetInterfaceStatistics` 的 WAN／LAN／WLAN2.4G／WLAN5G 累計位元組，
-  以兩次取樣的差值算出目前速率（單位一律 `/s`；第一次取樣或路由器重開後顯示 `--`）。
+- 流量：D-Link 讀 `GetInterfaceStatistics` 的 WAN／LAN／WLAN2.4G／WLAN5G 累計位元組，
+  OpenWrt 讀 ubus 介面統計（主機累計量用 `nlbwmon`）；以兩次取樣的差值算出目前速率
+  （單位一律 `/s`；第一次取樣或路由器重開後顯示 `--`）。
 - 速率更新：總覽／WAN／LAN 三個分頁每 3 秒向路由器取一次計數器；切到其他分頁、
   視窗最小化或正在重新啟動路由器時，計時器會停掉，完全不發請求。完整資料（裝置清單、
   訊號、上下線紀錄）仍是每 30 秒一次。
-- 個別裝置流量：這台路由器沒有提供，只看得到連線速率（LinkSpeed）與訊號強度；
-  裝置分頁會註明這件事。
-- 線路監控：WAN 分頁固定每 20 秒 ping 閘道與外網（8.8.8.8／1.1.1.1）。
+- 個別裝置流量：D-Link 韌體沒有提供，只看得到連線速率（LinkSpeed）與訊號強度；
+  OpenWrt 的 Wi-Fi 用戶端可讀 `iw station dump` 的即時流量（有線裝置不支援）。
+- 線路監控：WAN 分頁預設每 20 秒 ping 閘道與外網（8.8.8.8／1.1.1.1），設定可調 5～300 秒。
   連續兩次沒回應（或閘道同時不通）才判定斷線，恢復後把這次中斷寫進 `outages.json`；
   短於 10 秒的抖動不記錄。切換分頁、縮到系統匣都會繼續監控；重新啟動路由器時會暫停，
   避免把重開機誤記成斷線。
@@ -93,21 +116,32 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   同一次斷線只通知一次，恢復時再通知一次。
 - 背景執行：關閉視窗或按最小化預設縮到系統匣繼續監控（不會結束程式）；
   系統匣圖示右鍵可「開啟控制中心／立即更新／結束」。
-- 暫停上網／恢復：在裝置分頁點選裝置，視窗裡可暫停它的上網。作法是改寫路由器的 MAC 過濾清單
-  （封鎖模式），套用與復原都只要 1～2 秒，裝置仍連著 Wi-Fi 但連不到外網。寫入前會把原設定
-  備份到 `macfilter_backup.json`，寫完立即重讀驗證，不一致就自動還原；路由器若切到
-  「僅允許清單」模式會拒絕寫入，正在執行本程式的電腦也不會被封鎖。
-- 埠轉發：埠轉發分頁讀寫路由器的虛擬伺服器清單（`Get/SetVirtualServerSettings`），
-  每筆是「外部埠 → 內網 IP:內部埠」。寫入是整份清單讀出、修改、寫回，寫前備份到
-  `portforward_backup.json`，寫完立即重讀比對，不一致就自動還原；最多 24 筆。
-  只用這個介面（不用 `Add/DeletePortMapping`，那組動作不會寫完整 NAT 設定）。
-- 固定 IP：裝置詳細資料裡可以把裝置固定到指定 IP。這台韌體沒有專門的保留動作，實際是寫入
-  `GetClientInfo`／`SetClientInfo` 的 `ReserveIP`，只會動到那一筆，其他保留不受影響；
-  寫前備份到 `dhcp_backup.json`，寫完重讀驗證，不一致就還原。成功後只重啟 DHCP 服務，
-  不會斷線；最多 24 筆。
-- 裝置名稱：裝置詳細資料裡可以直接設定路由器上的名稱（`SetClientInfo` 的 `NickName`），
-  裝置清單、Wi-Fi 清單與網路紀錄都會改用這個名字；留空可清除自訂名稱。寫前備份到
-  `dhcp_backup.json`，寫完重讀驗證，名稱沒被接受就還原。
+- 暫停上網／恢復：在裝置分頁點選裝置，視窗裡可暫停它的上網。D-Link 改寫 MAC 過濾清單
+  （封鎖模式）、OpenWrt 寫入自己的 `likej_blocklist` firewall 規則，套用與復原都只要 1～2 秒，
+  裝置仍連著 Wi-Fi 但連不到外網。D-Link 寫入前會把原設定備份到 `macfilter_backup.json`，
+  寫完立即重讀驗證，不一致就自動還原；路由器若切到「僅允許清單」模式會拒絕寫入，
+  正在執行本程式的電腦也不會被封鎖。
+- 埠轉發：分頁讀寫路由器的轉發清單，每筆是「外部埠 → 內網 IP:內部埠」。D-Link 走
+  `Get/SetVirtualServerSettings`（整份讀出、修改、寫回，最多 24 筆；不用
+  `Add/DeletePortMapping`，那組動作不會寫完整 NAT 設定），OpenWrt 則寫 uci firewall 的
+  redirect。兩邊寫前都備份、寫完重讀比對，不一致就還原（D-Link 備份到
+  `portforward_backup.json`）。
+- 固定 IP：裝置詳細資料裡可以把裝置固定到指定 IP。D-Link 沒有專門的保留動作，實際是寫入
+  `GetClientInfo`／`SetClientInfo` 的 `ReserveIP`，只會動到那一筆（最多 24 筆）；
+  OpenWrt 寫 uci `dhcp` 的 host 節區。D-Link 寫前備份到 `dhcp_backup.json`；兩邊寫完都
+  重讀驗證，不一致就還原。成功後只重啟 DHCP／dnsmasq，不會斷線。
+- 裝置名稱：裝置詳細資料裡可以直接設定路由器上的名稱（D-Link 用 `SetClientInfo` 的
+  `NickName`、OpenWrt 用 uci `dhcp` host 的 `name`），裝置清單、Wi-Fi 清單與網路紀錄都會
+  改用這個名字；留空可清除自訂名稱。D-Link 寫前備份到 `dhcp_backup.json`；寫完重讀驗證，
+  名稱沒被接受就還原。
+- 無線網路設定（OpenWrt）：分頁上的「無線設定」可改 2.4G／5G 的 SSID、密碼、頻道、頻寬與
+  發射功率，寫入 uci `wireless` 後 reload；套用時無線裝置會短暫斷線重連。D-Link 韌體沒有
+  可寫的介面，這個按鈕不會出現。
+- LAN 設定（OpenWrt）：可改路由器 IP、子網路遮罩與 DHCP 發放範圍／租約，寫入 uci
+  `network`／`dhcp`；改 IP 後程式會自動改用新位址重連。
+- 網路品質 QoS（OpenWrt）：可設定線路總上／下載頻寬與 Wi-Fi／有線優先權，個別裝置也能
+  指定優先權。設定存在 uci `likej_qos`，實際整形由程式自動安裝的 `/etc/likej-qos.sh`
+  負責；需要 `tc-full`、`kmod-sched-core`、`kmod-ifb`，ACL 也要允許寫入 `/etc`。
 - 上次資訊：裝置離線後仍會顯示上次的 IP、上次上線與上次離線時間。最後 IP 會寫進
   `device_history.json`，所以路由器把離線裝置的租約清掉之後，還是看得出它原本用哪個位址。
 - 多台路由器：左側「路由器」清單可以切換、新增與移除。每台都有自己的連線設定、輪詢、
@@ -118,9 +152,9 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   兩台共用同一個來源 IP 時無法區分，請讓每台使用不同的來源位址（或不同連接埠再轉送）。
 - syslog 導向：設定視窗下半部可以直接改路由器把 syslog 送到哪個 IPv4（兩端固定 UDP 514），
   可一鍵帶入本機位址。寫前備份到 `syslog_backup.json`，寫完重讀驗證，路由器沒接受就還原。
-- 路由器類型：設定視窗的「路由器類型」是選單，目前只有 D-Link DIR-822 一種；之後新增支援的
-  機型會直接出現在同一個選單，不需要改介面。
-- 網站過濾（已從介面移除）：韌體只比對 HTTP（port 80）的 Host 標頭，HTTPS 完全繞過，
+- 路由器類型：設定視窗的「路由器類型」是選單，目前支援 D-Link DIR-822 與 OpenWrt；之後新增
+  支援的機型會直接出現在同一個選單，不需要改介面。
+- 網站過濾（D-Link，已從介面移除）：韌體只比對 HTTP（port 80）的 Host 標頭，HTTPS 完全繞過，
   擋不住大部分實際瀏覽，因此不放在介面上。核心仍保留 `SetWebFilterSettings` 的讀寫與備份
   （`webfilter_backup.json`），只當診斷工具用。
 - 網路紀錄：程式內建 syslog 接收器（UDP 514，不需系統管理員權限），路由器把系統事件與被防火牆攔截的
@@ -143,16 +177,16 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   最新的紀錄檔重建。畫面上的「本次接收」是這次啟動收到的封包數，「累計事件」則包含先前的紀錄。
 - 網路紀錄的開關：分頁右上角「自動記錄」可以隨時開啟／關閉接收（設定視窗也有同一個選項，預設開啟）。
   關閉後立刻停止監聽 UDP 514，已記錄的事件與統計仍留在畫面上；再開啟時繼續接收並另開新檔。
-- 定時重啟：排程分頁可設定每天固定時間重新啟動。設定寫進路由器的排程重啟節點
-  （`SetScheduleReboot`），存在路由器上，程式關掉也會執行；寫前備份到 `reboot_backup.json`，
-  寫完重讀驗證，不一致就還原。中斷約 1～2 分鐘，實測外部 IP 不會改變。
+- 定時重啟：排程分頁可設定每天固定時間重新啟動。設定寫進路由器（D-Link 的
+  `SetScheduleReboot`、OpenWrt 的 `crontab`），存在路由器上，程式關掉也會執行；D-Link 寫前
+  備份到 `reboot_backup.json`，寫完重讀驗證，不一致就還原。中斷約 1～2 分鐘，實測外部 IP 不會改變。
 - 設定與資料：`%LOCALAPPDATA%\Likej\Hub`（settings.json、app.json、device_hints.json、
   device_history.json、outages.json、macfilter_backup.json、portforward_backup.json、
   dhcp_backup.json、webfilter_backup.json、reboot_backup.json、errors.log、netlog\*.jsonl、
   netlog\netlog-state.json）。
-
 - 攝影機：側邊「攝影機」模組，可加入多台攝影機（名稱、位址、帳號、密碼各自儲存），
-  用下拉選單切換；開啟時才用 ffmpeg 拉該台 RTSP 主碼流（H.264 → MJPEG，10 fps、寬 1024），
+  用下拉選單切換；開啟時才用 ffmpeg 拉該台 RTSP 主碼流（H.264 → MJPEG、縮成寬 1024、
+  維持原始影格率），
   切走、縮到系統匣或關閉視窗就停止，不會一直在背景吃頻寬。
   右側控制面板分為「控制／預置點／影像／連線」：八方向雲台按住移動、變焦、焦距、光圈、
   移動速度、150 格預置點（呼叫／記錄／本機改名／本機停用／刪除）、亮度／對比／飽和。
@@ -163,16 +197,18 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 
 ## 已知限制
 
-- 外部 IP 無法由程式更換：韌體的 `RenewWanConnection` 只接受特定 `Action`
-  （`PPPoEDisconnect`／`PPPoEConnect` 等），但實測重新啟動造成 70 秒以上斷線，ISP 仍配回同一組
-  203.0.113.1。要換 IP 得由 ISP 重新配發（改 WAN MAC、等租約到期），本程式不做這類寫入。
+- 外部 IP 無法由程式更換：D-Link 韌體的 `RenewWanConnection` 只接受特定 `Action`
+  （`PPPoEDisconnect`／`PPPoEConnect` 等），實測重新啟動造成 70 秒以上斷線，ISP 仍配回同一組
+  IP。要換 IP 得由 ISP 重新配發（改 WAN MAC、等租約到期），本程式不做這類寫入。
+- OpenWrt 的個別裝置流量只涵蓋 Wi-Fi；有線用戶端沒有 per-device 統計。QoS 需要在路由器
+  安裝 `tc-full`／`kmod-sched-core`／`kmod-ifb`，ACL 也要允許寫入 `/etc`。
 - 裝置類型無法做到 100%：Android／iOS 待機時多半不回應探索，除非在區網有可控的裝置端代理。
 - MAC 過濾只看 MAC：裝置換 MAC（或開啟「隨機 MAC」連線）就能繞過封鎖，這是協定本身的限制。
 - 網路紀錄只看得到路由器主動送出的 syslog：被防火牆／MAC 過濾擋下的封包，以及 DHCP、Wi-Fi 關聯、
   PPPoE 等事件。正常允許的連線（去過哪些網站）不會出現在紀錄裡。路由器的 syslog 要指向這台電腦
   （UDP 514），而且程式必須在執行中；程式關閉期間的事件不會補送。
 - 埠轉發每筆只對應一個埠（不做埠段），協定是 TCP／UDP／兩者；轉發出去等於對外開放，
-  請只開真正需要的埠並確認裝置本身的密碼強度。這台韌體最多 24 筆。
+  請只開真正需要的埠並確認裝置本身的密碼強度。D-Link 韌體最多 24 筆。
 
 ## 支援其他路由器
 

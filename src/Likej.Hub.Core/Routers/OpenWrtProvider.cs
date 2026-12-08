@@ -2332,7 +2332,7 @@ public sealed class OpenWrtProvider : IRouterProvider
 
     // ------------------------------------------------------------------ 裝置限速
 
-    /// <summary>路由器上的整形腳本（隨專案附在 router-ax3000t\qos\）。設定全部放在 uci。</summary>
+    /// <summary>路由器上的整形腳本（內嵌在 Likej.Hub.Core 的 Resources 中）。設定全部放在 uci。</summary>
     private const string QosScriptPath = "/etc/likej-qos.sh";
     private const string QosConfig = "likej_qos";
 
@@ -2652,7 +2652,7 @@ public sealed class OpenWrtProvider : IRouterProvider
     private static async Task<string?> ApplyQosAsync(OpenWrtUbus ubus, CancellationToken ct)
     {
         if (!await EnsureQosScriptAsync(ubus, ct))
-            return "路由器上沒有流量整形腳本，且無法自動安裝（ACL 未授權）。請參考 router-ax3000t\\qos 的說明。";
+            return "路由器上沒有流量整形腳本，且無法自動安裝（ACL 未授權）。請確認路由器已安裝 tc-full／kmod-sched-core／kmod-ifb，且 ACL 允許寫入 /etc。";
 
         try
         {

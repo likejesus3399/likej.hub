@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# 開機時套用 likej.hub 的流量整形設定（設定存在 /etc/config/likej_qos）
+START=99
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	[ -x /etc/likej-qos.sh ] || exit 0
+	/etc/likej-qos.sh apply >/dev/null 2>&1
+	procd_set_param command /bin/sleep infinity
+}
+
+reload_service() {
+	/etc/likej-qos.sh apply >/dev/null 2>&1
+}
+
+stop_service() {
+	[ -x /etc/likej-qos.sh ] && /etc/likej-qos.sh clear >/dev/null 2>&1
+	return 0
+}

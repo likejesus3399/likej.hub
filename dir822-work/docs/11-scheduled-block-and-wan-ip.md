@@ -99,7 +99,7 @@ GET /likej/api.php?action=sync_time&target=YYYY.MM.DD-HH:MM:SS
 
 ## 三、建置與版本資訊（v11）
 
-- 正式前端／後端來源位於 `nexus/`（本機來源目錄沿用舊名），同步到 `extracted/rootfs/htdocs/web/likej/` 後以 `gensquashfs` 重建（`prepare_v11_build.py`）。
+- 正式前端／後端來源位於 `nexus/`（本機來源目錄沿用舊名），同步到 `extracted/rootfs/htdocs/web/likej/` 後以 `gensquashfs` 重建（`prepare_v12_build.py`；v11 為 `prepare_v11_build.py`）。
 - v11 正式檔案大小：`app.js` 194454、`login.htm`／`login.html` 11286、`index.htm`／`index.html` 3777、`styles.css` 39354、`blockctl.sh` 2531、`blockd.sh` 9722、`schedctl.sh` 3842、`api.sh` 5342、`api.php` 3010、`hmac_md5.js` 4682、`AES.js` 4057；開機腳本 `S20likej.sh`、`S94likej_block.sh`。
 - v11 產物：`custom_fixed.seama` MD5 `01b1d8dafbe6f043809b40a1e31e5cbf`、SHA-256 `041235c07ca561fdca89013ab42fb7cedfaa2b0e57e62aaa3c796e270c1404ba`；寫入後 mtd1 預期 MD5 `9de6b27ced9126929d7aa4a3816ff6fe`；`r.bin` MD5 `22db295bd2a709dc4904bf03b96d7076`。
 - 刷入最終 v11 並重開機後實機 MD5：mtd0 `22db295bd2a709dc4904bf03b96d7076`、mtd1 `9de6b27ced9126929d7aa4a3816ff6fe`；`app.js` 194454 bytes。

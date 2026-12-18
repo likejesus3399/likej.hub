@@ -107,10 +107,10 @@ py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd 
 ### 5.4 重開機
 
 ~~~powershell
-py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "(reboot &); echo REBOOTING" --timeout 8 --chunks 2
+py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "(/bin/reboot >/dev/null 2>&1 &); echo REBOOTING" --timeout 8 --chunks 2
 ~~~
 
-CVE 連線可能回報 <code>[TIMEOUT waiting for DONE]</code>，屬正常。等待約 55–70 秒後驗證新版本。
+CVE 連線可能回報 <code>[TIMEOUT waiting for DONE]</code>，屬正常。若使用 <code>reboot</code> 後程序仍存活且 uptime 未歸零，代表 PATH 找不到指令；請改用 <code>/bin/reboot</code>（腳本內容為寫入 <code>/proc/system_reset</code>）。等待約 55–70 秒後驗證新版本。
 
 ## 6. 為什麼不能用 telnet 直接刷
 

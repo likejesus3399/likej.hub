@@ -622,3 +622,14 @@ tr:hover td { background: rgba(255, 255, 255, 0.018); }
 .traffic-nodata { color: var(--faint); font-size: 11px; }
 .traffic-empty { text-align: center; padding: 24px; color: var(--muted); }
 .traffic-hint { margin: 10px 0 0; font-size: 11.5px; color: var(--faint); }
+
+/* Wi-Fi QR code (v12) */
+.wifi-qr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.wifi-qr-panel { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: rgba(7, 13, 26, 0.45); }
+.wifi-qr-meta { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.wifi-qr-code { width: min(240px, 100%); aspect-ratio: 1 / 1; padding: 10px; border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.wifi-qr-code svg { display: block; width: 100%; height: auto; shape-rendering: crispEdges; }
+.wifi-qr-empty { padding: 12px; color: #334155; font-size: 13px; line-height: 1.6; }
+.wifi-qr-ssid { margin-top: 14px; max-width: 100%; font-size: 15px; font-weight: 650; color: #eef4ff; word-break: break-all; }
+.wifi-qr-panel .card-sub { margin-top: 4px; }
+@media (max-width: 720px) { .wifi-qr-grid { grid-template-columns: 1fr; } }

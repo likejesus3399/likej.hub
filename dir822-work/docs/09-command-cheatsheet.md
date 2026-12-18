@@ -4,7 +4,7 @@
 
 ~~~powershell
 # 建置流程
-py -3 scripts\prepare_v11_build.py
+py -3 scripts\prepare_v12_build.py
 # 執行 gensquashfs（見 03-rootfs-build.md）
 py -3 scripts\pad_v5.py
 py -3 scripts\build_mtd1_image.py
@@ -27,8 +27,8 @@ py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd 
 # 等待 135 秒後讀 log
 py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "cat /var/run/flash.log" --timeout 30 --chunks 16
 
-# 重開機
-py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "(reboot &); echo REBOOTING" --timeout 8 --chunks 2
+# 重開機（使用 /bin/reboot；直接執行 reboot 可能因 PATH 找不到而不會重開）
+py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "(/bin/reboot >/dev/null 2>&1 &); echo REBOOTING" --timeout 8 --chunks 2
 
 # 清除測試部署
 py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "rm -rf /var/htdocs/web/likejtest; echo CLEANED" --timeout 15 --chunks 4
@@ -38,8 +38,8 @@ py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd 
 
 ~~~powershell
 python -m py_compile scripts\check_v5_quick.py  # 或直接執行
-py -3 scripts\check_v11.py
-py -3 scripts\ui_test_v11.py
+py -3 scripts\check_v12.py
+py -3 scripts\ui_test_v12.py
 py -3 scripts\live_v11_test.py
 py -3 scripts\ui_wan_live_v11.py
 py -3 scripts\hnap_get.py GetDeviceSettings

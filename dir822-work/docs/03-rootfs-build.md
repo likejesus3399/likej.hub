@@ -8,7 +8,7 @@
 - <code>extracted/r.bin</code>：squashfs 補零至 <code>0x53d000</code>
 - <code>nexus/</code>：正式前端與後端原始檔（本機來源目錄沿用舊名；rootfs 部署與執行期路徑為 <code>likej</code>）
 
-## 正式 LikeJ 檔案（13 個）
+## 正式 LikeJ 檔案（14 個；v12 起含 qrcode.js）
 
 要複製到 <code>extracted/rootfs/htdocs/web/likej/</code> 的正式檔：
 
@@ -19,12 +19,13 @@
 5. styles.css
 6. hmac_md5.js
 7. AES.js
-8. app.js
-9. api.php
-10. api.sh
-11. blockctl.sh
-12. blockd.sh
-13. schedctl.sh
+8. qrcode.js
+9. app.js
+10. api.php
+11. api.sh
+12. blockctl.sh
+13. blockd.sh
+14. schedctl.sh
 
 <code>blockctl.sh</code>、<code>blockd.sh</code>、<code>schedctl.sh</code> 在 rootfs 內須為可執行檔（<code>0775</code>），且 <code>rootfs.list</code> 必須包含對應的 <code>file /htdocs/web/likej/schedctl.sh 0775 0 0 htdocs/web/likej/schedctl.sh</code> 項目。
 
@@ -60,7 +61,7 @@ print('r.bin md5', hashlib.md5(rbin).hexdigest())
 
 ## 固定流程腳本
 
-1. <code>scripts/prepare_v11_build.py</code>（v11；或同義的自製腳本）：同步 13 個正式檔、檢查 <code>rootfs.list</code> 路徑與 shell 腳本。
+1. <code>scripts/prepare_v12_build.py</code>（v12；或同義的自製腳本）：同步 14 個正式檔（含 <code>qrcode.js</code>）、檢查 <code>rootfs.list</code> 路徑與 shell 腳本。
 2. 執行 gensquashfs（上方指令）。
 3. <code>scripts/pad_v5.py</code>：補齊 r.bin。
 4. <code>scripts/build_mtd1_image.py</code>：組出 up.bin。

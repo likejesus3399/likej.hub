@@ -38,7 +38,8 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     zap: '<path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/>',
     cloud: '<path d="M18 18H6a4 4 0 0 1-.6-7.95A6 6 0 0 1 17 8a4 4 0 0 1 1 10Z"/>',
-    router: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16h.01M11 16h.01M17 16h.01M12 13V9M8 5l4 4 4-4"/>'
+    router: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16h.01M11 16h.01M17 16h.01M12 13V9M8 5l4 4 4-4"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2M14 19h2M19 19h2v2h-2z"/>'
   };
 
   function icon(name, cls) {
@@ -1858,9 +1859,65 @@
     }
   }
 
+  function wifiQrEscape(s) {
+    return String(s == null ? '' : s).replace(/([\\;,":])/g, '\\$1');
+  }
+  function wifiQrPayload(radio, sec) {
+    var r = radio || {}, s = sec || {};
+    var ssid = String(r.ssid || '');
+    if (!ssid) return '';
+    var type = String(s.type || '').toUpperCase();
+    var open = !s.enabled || type === 'NONE' || type === 'OPEN';
+    if (open) return 'WIFI:T:nopass;S:' + wifiQrEscape(ssid) + ';;';
+    var key = String(s.key || '');
+    if (!key) return '';
+    return 'WIFI:T:WPA;S:' + wifiQrEscape(ssid) + ';P:' + wifiQrEscape(key) + ';;';
+  }
+  function wifiQrSvg(payload) {
+    if (!payload || typeof qrcode !== 'function') return '';
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(payload);
+      qr.make();
+      return qr.createSvgTag({ cellSize: 8, margin: 32, scalable: true });
+    } catch (e) {
+      return '';
+    }
+  }
+  function wifiQrPanel(key, title, sub) {
+    var w = state.wifi[key] || {};
+    var r = w.radio || {}, s = w.sec || {};
+    var enabled = !!r.enabled;
+    var ssid = String(r.ssid || '');
+    var type = String(s.type || '').toUpperCase();
+    var open = !s.enabled || type === 'NONE' || type === 'OPEN';
+    var payload = enabled ? wifiQrPayload(r, s) : '';
+    var svg = payload ? wifiQrSvg(payload) : '';
+    var badge = !enabled ? '<span class="badge gray">已停用</span>' : (open ? '<span class="badge amber">開放網路</span>' : '<span class="badge green">WPA2 加密</span>');
+    var note = '';
+    if (!enabled) note = '此頻段目前未啟用';
+    else if (!ssid) note = '尚未設定 SSID';
+    else if (!open && !s.key) note = '尚未設定 Wi-Fi 密碼';
+    else if (!svg) note = '無法產生 QR Code';
+    return '<div class="wifi-qr-panel" data-wifi-qr="' + esc(key) + '">' +
+      '<div class="wifi-qr-meta"><span class="badge cyan">' + esc(title) + '</span>' + badge + '</div>' +
+      '<div class="wifi-qr-code">' + (svg || '<div class="wifi-qr-empty">' + esc(note || '無法產生 QR Code') + '</div>') + '</div>' +
+      '<strong class="wifi-qr-ssid">' + esc(ssid || '未設定 SSID') + '</strong>' +
+      '<span class="card-sub">' + esc(sub) + '</span>' +
+      '</div>';
+  }
+  function renderWifiQrCard() {
+    return '<div class="card wifi-qr-card" style="margin-bottom:16px"><div class="card-head"><div><h3 class="card-title">' + icon('qr') + 'Wi-Fi 掃碼連線</h3><p class="card-sub">手機相機或 Google Lens 掃描 QR Code 即可連線，不需要輸入密碼</p></div><span class="badge green">免輸入密碼</span></div>' +
+      '<div class="card-body"><div class="wifi-qr-grid">' +
+      wifiQrPanel('r5', '5 GHz', '建議優先使用，速度較快') +
+      wifiQrPanel('r24', '2.4 GHz', '距離較遠或穿牆時使用') +
+      '</div><div class="banner warn" style="margin-top:16px">QR Code 內含目前 Wi-Fi 密碼；更換 SSID 或密碼後會自動更新。請勿將畫面公開分享。</div></div></div>';
+  }
+
   function renderWifi() {
     var html = '<div class="page">';
     html += pageHead('Wi-Fi 設定', '編輯 2.4 GHz / 5 GHz 無線電台與訪客網路；儲存後密碼會以 AES 加密傳送', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    html += renderWifiQrCard();
     html += '<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h3 class="card-title">' + icon('wifi') + 'WPS 快速配對</h3><p class="card-sub">讓支援 WPS 按鈕配對（PBC）的裝置在約 2 分鐘內免輸入 Wi-Fi 密碼完成連線</p></div><span class="badge cyan">免密碼配對</span></div>' +
       '<div class="card-body"><div class="banner violet">按下「開始 WPS 配對」後，路由器會開啟約 2 分鐘的配對視窗。請在裝置上選擇 WPS 按鈕／WPS 連線；主 Wi-Fi 仍維持 WPA2 加密，密碼不會改變。配對期間請留在裝置旁，避免讓附近不明裝置趁機配對。</div>' +
       '<div class="card-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="wps-pair">' + icon('wifi') + '開始 WPS 配對</button><span class="card-sub" style="margin-left:4px">僅使用按鈕配對（PBC），不使用 WPS PIN。</span></div></div></div>';

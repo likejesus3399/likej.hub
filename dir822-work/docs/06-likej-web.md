@@ -17,7 +17,8 @@
 | login.htm / login.html | 登入頁（十字架 Logo、左側大型中英文約翰福音 3:16、登入表單、session 自動檢查） |
 | index.htm / index.html | 單頁應用外殼（側邊欄、頁面容器） |
 | styles.css | 全部樣式（深色、科技感、響應式、traffic CSS） |
-| app.js | 前端邏輯：頁面路由、HNAP、API、圖表、工具、流量監控、暫時／排程封鎖、WAN 換 IP、WPS PBC 配對 |
+| app.js | 前端邏輯：頁面路由、HNAP、API、圖表、工具、流量監控、暫時／排程封鎖、WAN 換 IP、WPS PBC 配對、Wi-Fi QR Code 產生 |
+| qrcode.js | v12 內嵌 QR Code 產生器（qrcode-generator 1.4.4，MIT），離線產生 Wi-Fi QR SVG |
 | hmac_md5.js | HNAP 登入前端 HMAC-MD5 計算 |
 | AES.js | 密碼等敏感欄位前端 AES 加密 |
 | api.php | 後端 API 入口，檢查 HNAP 授權後呼叫 api.sh |
@@ -56,7 +57,7 @@ echo $out;
 - 總覽 Dashboard：每 2 秒更新狀態、網卡流量速率與曲線、CPU/RAM、Uptime、WAN/LAN 狀態、連線數、事件
 - 連線裝置 Clients：HNAP GetClientInfo / GetMACFilters2、自訂名稱、保留 IP（Static DHCP）、裝置流量監控卡（v6）
 - 網際網路 Internet：DHCP / Static IP / PPPoE、DNS、MTU、Hostname、MAC Clone
-- Wi-Fi：2.4G / 5G 獨立設定 SSID、加密模式、密碼、頻道、頻寬、TX 功率、SSID 廣播；v11 新增「WPS 快速配對」PBC 卡片（約 2 分鐘倒數，WPA2 密碼不變）
+- Wi-Fi：2.4G / 5G 獨立設定 SSID、加密模式、密碼、頻道、頻寬、TX 功率、SSID 廣播；v11 新增「WPS 快速配對」PBC 卡片（約 2 分鐘倒數，WPA2 密碼不變）；v12 新增「Wi-Fi 掃碼連線」卡片，以目前 SSID／密碼即時產生 2.4G／5G QR Code（標準 <code>WIFI:T:WPA;S:...;P:...;;</code>）
 - LAN / DHCP：LAN IP/遮罩、DHCP 範圍、租約、DNS Relay、進階選項；變更 IP 或遮罩前跳出風險確認
 - 連接埠轉送 Port Forwarding：TCP/UDP 外部埠到內部 IP，新增/刪除/停用
 - 防火牆 Firewall：SPI、DoS、ALG、黑名單/白名單模式、IPv4 自訂規則
@@ -87,4 +88,4 @@ echo $out;
 - 正式來源是 <code>dir822-work/nexus/</code>（本機來源目錄沿用舊名）
 - 修改後先 <code>node --check nexus/app.js</code> 驗證語法
 - 可先透過 CVE 部署到 <code>/var/htdocs/web/likejtest</code> 做實機階段測試，測完立即刪除
-- 確定無誤才同步 13 個正式檔到 <code>extracted/rootfs/htdocs/web/likej/</code> 重建（可用 <code>scripts/prepare_v11_build.py</code>）
+- 確定無誤才同步 14 個正式檔到 <code>extracted/rootfs/htdocs/web/likej/</code> 重建（可用 <code>scripts/prepare_v12_build.py</code>；v11 為 <code>prepare_v11_build.py</code>）

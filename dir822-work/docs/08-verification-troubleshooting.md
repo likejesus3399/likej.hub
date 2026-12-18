@@ -6,9 +6,10 @@
 
 - <code>/</code>、<code>/info/Login.html</code>、<code>/info/MobileLogin.html</code>：HTTP 200、610 bytes、內容含 <code>/likej/login.htm</code> 導向
 - <code>/likej/login.htm</code> 與 <code>/docs/likej/login.htm</code>：HTTP 200（11286 bytes）、UTF-8 中文經文存在、英文完整存在、<code>login-verse hero-verse</code> 存在、十字架 SVG path 存在、LikeJ 品牌存在、無舊 <code>NEXUS</code>
-- <code>/likej/index.htm</code>：HTTP 200（3777 bytes）、十字架 path 存在、LikeJ 品牌存在、無舊 <code>NEXUS</code>
-- <code>/likej/styles.css</code>：HTTP 200（39354 bytes）、新的規則存在（v5 的 <code>.login-hero .login-verse</code>、v6 的 <code>.traffic-card</code>、WPS 卡片樣式等）
-- <code>/likej/app.js</code>：HTTP 200（v11 194454 bytes）、含 <code>wps-pair</code>／<code>confirm-wps</code>／<code>SetTriggerWPS</code>／<code>GetWPSStatus</code>／<code>LIKEJ_BLOCK</code> 等字樣
+- <code>/likej/index.htm</code>：HTTP 200（3813 bytes）、十字架 path 存在、LikeJ 品牌存在、含 <code>qrcode.js</code>、無舊 <code>NEXUS</code>
+- <code>/likej/styles.css</code>：HTTP 200（40487 bytes）、新的規則存在（v5 的 <code>.login-hero .login-verse</code>、v6 的 <code>.traffic-card</code>、WPS 卡片樣式、v12 的 <code>.wifi-qr-grid</code> 等）
+- <code>/likej/app.js</code>：HTTP 200（v12 197640 bytes）、含 <code>wps-pair</code>／<code>confirm-wps</code>／<code>SetTriggerWPS</code>／<code>GetWPSStatus</code>／<code>wifiQrPayload</code>／<code>renderWifiQrCard</code>／<code>LIKEJ_BLOCK</code> 等字樣
+- <code>/likej/qrcode.js</code> 與 <code>/docs/likej/qrcode.js</code>：HTTP 200（56694 bytes）
 - 舊網址 <code>/nexus/login.htm</code>、<code>/nexus/index.htm</code>、<code>/nexus/app.js</code>、<code>/nexus/api.php</code>、<code>/WiFi.html</code>、<code>/Admin.html</code>、<code>/css/style.css</code>、<code>/js/libajax.js</code>：全部 404
 
 ### 2. HNAP 與 API
@@ -38,9 +39,9 @@ ls -l /var/htdocs/web/likej/api.php /var/htdocs/web/likej/app.js
 
 預期：
 
-- mtd0 MD5 = 本機最新 <code>extracted/r.bin</code> MD5（v11：<code>22db295bd2a709dc4904bf03b96d7076</code>）
-- mtd1 MD5 = <code>md5(custom_fixed.seama + FF padding 到 0x780000)</code>（v11：<code>9de6b27ced9126929d7aa4a3816ff6fe</code>）
-- 檔案大小與專案正式檔一致（v11：login.htm 11286、index.htm 3777、app.js 194454、api.php 3010、styles.css 39354；原始碼目錄沿用 <code>nexus/</code>）
+- mtd0 MD5 = 本機最新 <code>extracted/r.bin</code> MD5（v12：<code>799b4fc213a653a2f68a920a6ed6f958</code>）
+- mtd1 MD5 = <code>md5(custom_fixed.seama + FF padding 到 0x780000)</code>（v12：<code>2fbf81ac30cd6cf89c5a882ae6c9d4a4</code>）
+- 檔案大小與專案正式檔一致（v12：login.htm 11286、index.htm 3813、app.js 197640、qrcode.js 56694、api.php 3010、styles.css 40487；原始碼目錄沿用 <code>nexus/</code>）
 - <code>/var/htdocs/web/likej</code> 為指向 <code>/htdocs/web/likej</code> 的 symlink；<code>blockd.sh</code> 執行 <code>/htdocs/web/likej/blockd.sh</code>
 
 ### 5. 進階 UI 測試（headless Chrome）
@@ -79,7 +80,7 @@ chrome.exe --headless=new --disable-gpu --no-sandbox --virtual-time-budget=12000
 
 - 確認 login.htm 以 UTF-8 無 BOM 儲存、HTML 宣告 charset utf-8
 - 用 <code>.encode('utf-8') in r.content</code> 驗證實機 bytes，不要只看 <code>r.text</code>
-- 確認已把 13 個正式檔同步進 rootfs 再重建，勿直接改 extracted 內副本而忘記原始碼目錄 <code>nexus/</code> 原檔
+- 確認已把 14 個正式檔同步進 rootfs 再重建，勿直接改 extracted 內副本而忘記原始碼目錄 <code>nexus/</code> 原檔
 
 ### /docs/likej/ 404（或舊 /nexus/ 404）
 
@@ -116,8 +117,9 @@ chrome.exe --headless=new --disable-gpu --no-sandbox --virtual-time-budget=12000
 
 ## 回報前快速檢查腳本
 
-- <code>scripts/check_v11.py</code>：v11 完整靜態／API／埠檢查（LikeJ、WPS 標記、舊網址 404、封鎖與排程）
-- <code>scripts/ui_test_v11.py</code>：v11 Headless Chrome UI 與 WPS 模擬測試
+- <code>scripts/check_v12.py</code>：v12 完整靜態／API／埠檢查（LikeJ、WPS 與 Wi-Fi QR 標記、舊網址 404、封鎖與排程）
+- <code>scripts/ui_test_v12.py</code>：v12 Headless Chrome UI、WPS 與 Wi-Fi QR 模擬測試
+- <code>scripts/check_v11.py</code>／<code>ui_test_v11.py</code>：v11 歷史版本檢查（回歸保留）
 - <code>scripts/live_v11_test.py</code>：v11 實機排程／封鎖／重開機持久化驗證
 - <code>scripts/ui_wan_live_v11.py</code>：v11 實機 DHCP WAN 強制換 IP UI 驗證
 - <code>scripts/check_v5_quick.py</code>：v5 版本檢查範本（歷史）

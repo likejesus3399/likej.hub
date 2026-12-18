@@ -8,7 +8,7 @@
 - <code>extracted/r.bin</code>：squashfs 補零至 <code>0x53d000</code>
 - <code>nexus/</code>：正式前端與後端原始檔（本機來源目錄沿用舊名；rootfs 部署與執行期路徑為 <code>likej</code>）
 
-## 正式 LikeJ 檔案（14 個；v12 起含 qrcode.js）
+## 正式 LikeJ 檔案（17 個；v13 起含 QoS 後端）
 
 要複製到 <code>extracted/rootfs/htdocs/web/likej/</code> 的正式檔：
 
@@ -26,8 +26,11 @@
 12. blockctl.sh
 13. blockd.sh
 14. schedctl.sh
+15. qosctl.sh
+16. qosapply.sh
+17. qosd.sh
 
-<code>blockctl.sh</code>、<code>blockd.sh</code>、<code>schedctl.sh</code> 在 rootfs 內須為可執行檔（<code>0775</code>），且 <code>rootfs.list</code> 必須包含對應的 <code>file /htdocs/web/likej/schedctl.sh 0775 0 0 htdocs/web/likej/schedctl.sh</code> 項目。
+<code>blockctl.sh</code>、<code>blockd.sh</code>、<code>schedctl.sh</code>、<code>qosctl.sh</code>、<code>qosapply.sh</code>、<code>qosd.sh</code> 在 rootfs 內須為可執行檔（<code>0775</code>），且 <code>rootfs.list</code> 必須包含對應的 <code>file /htdocs/web/likej/schedctl.sh 0775 0 0 htdocs/web/likej/schedctl.sh</code> 項目，以及開機腳本 <code>etc/init0.d/S94likej_qos.sh</code>（LF-only）。
 
 不要複製：<code>login.php</code>、<code>test1.sh</code>、<code>test2.sh</code>、任何截圖或測試頁。
 
@@ -61,7 +64,7 @@ print('r.bin md5', hashlib.md5(rbin).hexdigest())
 
 ## 固定流程腳本
 
-1. <code>scripts/prepare_v12_build.py</code>（v12；或同義的自製腳本）：同步 14 個正式檔（含 <code>qrcode.js</code>）、檢查 <code>rootfs.list</code> 路徑與 shell 腳本。
+1. <code>scripts/prepare_v13_build.py</code>（v13；或同義的自製腳本）：同步 17 個正式檔（含 QoS 後端 <code>qosctl.sh</code>／<code>qosapply.sh</code>／<code>qosd.sh</code>）、檢查 <code>rootfs.list</code> 路徑、<code>S94likej_qos.sh</code> 與 shell 腳本 LF-only（v12 為 <code>prepare_v12_build.py</code>）。
 2. 執行 gensquashfs（上方指令）。
 3. <code>scripts/pad_v5.py</code>：補齊 r.bin。
 4. <code>scripts/build_mtd1_image.py</code>：組出 up.bin。

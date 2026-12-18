@@ -17,13 +17,14 @@
 | login.htm / login.html | 登入頁（十字架 Logo、左側大型中英文約翰福音 3:16、登入表單、session 自動檢查） |
 | index.htm / index.html | 單頁應用外殼（側邊欄、頁面容器） |
 | styles.css | 全部樣式（深色、科技感、響應式、traffic CSS） |
-| app.js | 前端邏輯：頁面路由、HNAP、API、圖表、工具、流量監控、暫時／排程封鎖、WAN 換 IP、WPS PBC 配對、Wi-Fi QR Code 產生 |
+| app.js | 前端邏輯：頁面路由、HNAP、API、圖表、工具、流量監控、暫時／排程封鎖、WAN 換 IP、WPS PBC 配對、Wi-Fi QR Code 產生、QoS 頁（v13） |
 | qrcode.js | v12 內嵌 QR Code 產生器（qrcode-generator 1.4.4，MIT），離線產生 Wi-Fi QR SVG |
 | hmac_md5.js | HNAP 登入前端 HMAC-MD5 計算 |
 | AES.js | 密碼等敏感欄位前端 AES 加密 |
 | api.php | 後端 API 入口，檢查 HNAP 授權後呼叫 api.sh |
-| api.sh | 路由器端 shell 動作：status、diagnostics、ping、dns、wifi_restart、dns_restart、reboot、traffic、block、schedule、time、sync_time |
+| api.sh | 路由器端 shell 動作：status、diagnostics、ping、dns、wifi_restart、dns_restart、reboot、traffic、block、schedule、qos、time、sync_time |
 | blockctl.sh / blockd.sh / schedctl.sh | 暫時封鎖、排程封鎖常駐與控制（v11 使用 <code>LIKEJ_BLOCK</code>、<code>/var/run/likej_*</code>、<code>/device/likej_*</code>） |
+| qosctl.sh / qosapply.sh / qosd.sh | v13 每裝置 QoS 後端：<code>qosctl.sh</code> 驗證／儲存 TSV 與 XMLDB、<code>qosapply.sh</code> 用 iptables CLASSIFY + tc HTB 套用、<code>qosd.sh</code> 開機還原與每 5 秒重新套用及非同步持久化（<code>/device/likej_qos</code>） |
 
 > <code>nexus/login.php</code> 是舊測試檔、<code>test1.sh</code>、<code>test2.sh</code> 亦非正式檔，不可打包（原始碼目錄沿用 <code>nexus/</code> 名稱）。
 
@@ -61,7 +62,7 @@ echo $out;
 - LAN / DHCP：LAN IP/遮罩、DHCP 範圍、租約、DNS Relay、進階選項；變更 IP 或遮罩前跳出風險確認
 - 連接埠轉送 Port Forwarding：TCP/UDP 外部埠到內部 IP，新增/刪除/停用
 - 防火牆 Firewall：SPI、DoS、ALG、黑名單/白名單模式、IPv4 自訂規則
-- QoS：WAN 上/下行頻寬限制、依裝置優先權
+- QoS（v13）：啟用流量整形開關；全域下載／上傳上限（Mbps，啟用時皆需大於 0）；Wi-Fi／有線預設優先權 0（最高）～3（最低）；個別裝置可設定下載／上傳限速（Mbps，0 為不限，上限 1000）與優先權，支援新增／編輯／移除。前端透過 <code>apiCall('qos', ...)</code> 呼叫 <code>api.php?action=qos&amp;target=...</code>，target 包含 <code>status</code>、<code>list</code>、<code>settings|...</code>、<code>device|mac|name|down|up|prio</code>、<code>remove|mac</code>；裝置名稱以 URL 編碼傳送並於顯示時解碼，避免路由器 awk 7-bit 限制破壞 UTF-8。詳細見 [v13：每裝置 QoS 流量限制與優先權](14-qos.md)。
 - 網站過濾 Website Filter：允許/封鎖 URL 清單（最多 24 筆）
 - 診斷工具 Tools：Ping、DNS 查詢、完整系統診斷、Wi-Fi 重啟、DNS 重啟；終端機風格輸出
 - 系統 System：裝置/韌體資訊、時間、管理員密碼、設定備份下載、清除事件、重開機、恢復原廠
@@ -88,4 +89,4 @@ echo $out;
 - 正式來源是 <code>dir822-work/nexus/</code>（本機來源目錄沿用舊名）
 - 修改後先 <code>node --check nexus/app.js</code> 驗證語法
 - 可先透過 CVE 部署到 <code>/var/htdocs/web/likejtest</code> 做實機階段測試，測完立即刪除
-- 確定無誤才同步 14 個正式檔到 <code>extracted/rootfs/htdocs/web/likej/</code> 重建（可用 <code>scripts/prepare_v12_build.py</code>；v11 為 <code>prepare_v11_build.py</code>）
+- 確定無誤才同步 17 個正式檔到 <code>extracted/rootfs/htdocs/web/likej/</code> 重建（可用 <code>scripts/prepare_v13_build.py</code>；v12 為 <code>prepare_v12_build.py</code>、v11 為 <code>prepare_v11_build.py</code>）

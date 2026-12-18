@@ -4,7 +4,7 @@
 
 ~~~powershell
 # 建置流程
-py -3 scripts\prepare_v12_build.py
+py -3 scripts\prepare_v13_build.py
 # 執行 gensquashfs（見 03-rootfs-build.md）
 py -3 scripts\pad_v5.py
 py -3 scripts\build_mtd1_image.py
@@ -38,7 +38,9 @@ py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd 
 
 ~~~powershell
 python -m py_compile scripts\check_v5_quick.py  # 或直接執行
-py -3 scripts\check_v12.py
+py -3 scripts\check_v13.py
+py -3 scripts\ui_test_v13.py
+py -3 scripts\check_v12.py  # v12 歷史回歸
 py -3 scripts\ui_test_v12.py
 py -3 scripts\live_v11_test.py
 py -3 scripts\ui_wan_live_v11.py

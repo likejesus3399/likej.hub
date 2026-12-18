@@ -1,6 +1,6 @@
 # DIR-822 C1 自訂韌體與管理介面改機指引
 
-本目錄整理 DIR-822 C1（D-Link，硬體 C1，原廠韌體 3.15B02 基底）從原廠系統改造成繁體中文 DIR-822 管理介面的完整經驗，包含備份、rootfs 重建、封裝、刷機、持久化、管理介面架構、登入頁設計、裝置流量監控、裝置限時上網封鎖、每週排程封鎖、強制更換外網 IP、v11 LikeJ 完整改名與 WPS 快速配對、v12 管理介面 Wi-Fi 掃碼連線（QR Code）。
+本目錄整理 DIR-822 C1（D-Link，硬體 C1，原廠韌體 3.15B02 基底）從原廠系統改造成繁體中文 DIR-822 管理介面的完整經驗，包含備份、rootfs 重建、封裝、刷機、持久化、管理介面架構、登入頁設計、裝置流量監控、裝置限時上網封鎖、每週排程封鎖、強制更換外網 IP、v11 LikeJ 完整改名與 WPS 快速配對、v12 管理介面 Wi-Fi 掃碼連線（QR Code）、v13 每裝置 QoS 流量限制與優先權。
 
 ## 閱讀順序
 
@@ -17,6 +17,7 @@
 11. [排程封鎖與強制更換外網 IP](11-scheduled-block-and-wan-ip.md)
 12. [v11：LikeJ 完整改名與 WPS 快速配對](12-wps-and-likej-rename.md)
 13. [v12：LikeJ 管理介面 Wi-Fi 掃碼連線（QR Code）](13-wifi-qr.md)
+14. [v13：每裝置 QoS 流量限制與優先權](14-qos.md)
 
 ## 裝置與環境座標
 
@@ -25,7 +26,7 @@
 - root telnet：TCP 23（僅管理與檢查用，勿用來直接刷機）
 - CVE 命令介面：TCP 49152，由 <code>C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py</code> 操作
 - 本機測試端：<code>192.168.0.250</code>，<code>dlink_run.py</code> 會從本機 8000 埠提供 <code>/F/&lt;檔名&gt;</code>
-- 韌體版本代號：v1 原介面整合、v2 NEXUS-only、v3 登入頁經文、v4 登入頁改版、v5 十字架 Logo、v6 裝置流量監控、v7 裝置限時上網封鎖、v8 封鎖死結與開機順序修正、v9 導覽競態與封鎖 UI 修正、v10 每週排程封鎖與強制更換外網 IP、v11 LikeJ 完整改名與 WPS 快速配對、v12 管理介面 Wi-Fi QR Code
+- 韌體版本代號：v1 原介面整合、v2 NEXUS-only、v3 登入頁經文、v4 登入頁改版、v5 十字架 Logo、v6 裝置流量監控、v7 裝置限時上網封鎖、v8 封鎖死結與開機順序修正、v9 導覽競態與封鎖 UI 修正、v10 每週排程封鎖與強制更換外網 IP、v11 LikeJ 完整改名與 WPS 快速配對、v12 管理介面 Wi-Fi QR Code、v13 每裝置 QoS 流量限制與優先權
 
 ## 不可破壞的環境
 

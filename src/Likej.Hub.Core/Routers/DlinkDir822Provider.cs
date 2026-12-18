@@ -15,7 +15,7 @@ public sealed class DlinkDir822Provider : IRouterProvider
         RouterFeature.Traffic | RouterFeature.ClientLinkStats | RouterFeature.MacFilters |
         RouterFeature.MacFilterWrite | RouterFeature.Restart | RouterFeature.WanRedial |
         RouterFeature.PortForwarding | RouterFeature.DhcpReservation |
-        RouterFeature.ScheduledReboot;
+        RouterFeature.ScheduledReboot | RouterFeature.Qos;
 
     /// <summary>
     /// 讀取 Wi-Fi 設定（密碼解密後僅供顯示 QR Code；不支援寫入密碼）。
@@ -109,6 +109,91 @@ public sealed class DlinkDir822Provider : IRouterProvider
 
     public Task<string?> ClearRebootScheduleAsync(RouterConfig config, CancellationToken ct = default) =>
         RebootScheduleAdmin.ClearAsync(config, ct);
+
+    // ------------------------------------------------------------------ QoS
+
+    public async Task<QosSettings?> LoadQosSettingsAsync(
+        RouterConfig config, CancellationToken ct = default)
+    {
+        try
+        {
+            var state = await QosAdmin.ReadAsync(config, ct);
+            return new QosSettings(
+                state.Enabled, state.UpKbps, state.DownKbps,
+                state.WifiPriority, state.LanPriority);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<string?> ApplyQosSettingsAsync(
+        RouterConfig config, QosSettings settings, CancellationToken ct = default)
+    {
+        if (settings.UpKbps is < 0 or > 10_000_000 || settings.DownKbps is < 0 or > 10_000_000)
+            return "頻寬值不合理（請填 0 或 1～10000 Mbps）。";
+        if (settings.WifiPriority is < 0 or > 3 || settings.LanPriority is < 0 or > 3)
+            return "優先權需在 0 到 3 之間。";
+        if (settings.Enabled && (settings.UpKbps <= 0 || settings.DownKbps <= 0))
+            return "啟用流量整形時，上傳與下載頻寬都必須大於 0。";
+
+        try
+        {
+            var target = "settings|" + (settings.Enabled ? "1" : "0") + "|" +
+                         settings.UpKbps + "|" + settings.DownKbps + "|" +
+                         settings.WifiPriority + "|" + settings.LanPriority;
+            var response = await QosAdmin.SendAsync(config, target, ct);
+            if (!QosAdmin.IsOk(response))
+                return "套用流量設定失敗：" + QosAdmin.DescribeError(response);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return "套用流量設定失敗：" + ex.Message;
+        }
+    }
+
+    public async Task<IReadOnlyList<DeviceLimit>> LoadDeviceLimitsAsync(
+        RouterConfig config, CancellationToken ct = default)
+    {
+        try
+        {
+            var state = await QosAdmin.ReadAsync(config, ct);
+            return state.Devices.Select(d => new DeviceLimit(
+                d.Mac, d.Name, d.DownKbps, d.UpKbps, d.Priority)).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Array.Empty<DeviceLimit>();
+        }
+    }
+
+    public async Task<string?> SetDeviceLimitAsync(
+        RouterConfig config, DeviceLimit limit, CancellationToken ct = default)
+    {
+        var mac = QosAdmin.NormalizeMac(limit.Mac);
+        if (mac.Length == 0) return "MAC 位址格式不正確。";
+        if (limit.DownloadKbps is < 0 or > 1_000_000 ||
+            limit.UploadKbps is < 0 or > 1_000_000)
+            return "限速值不合理（請填 0 或 1～1000 Mbps）。";
+        if (limit.Priority is < 0 or > 3) return "優先權需在 0 到 3 之間。";
+
+        try
+        {
+            var name = QosAdmin.EncodeName(limit.Name, mac);
+            var target = "device|" + mac + "|" + name + "|" +
+                         limit.DownloadKbps + "|" + limit.UploadKbps + "|" + limit.Priority;
+            var response = await QosAdmin.SendAsync(config, target, ct);
+            if (!QosAdmin.IsOk(response))
+                return "設定限速失敗：" + QosAdmin.DescribeError(response);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return "設定限速失敗：" + ex.Message;
+        }
+    }
 
     public Task RestartAsync(RouterConfig config, CancellationToken ct = default) =>
         RouterAdmin.RebootAsync(config, ct);

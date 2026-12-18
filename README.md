@@ -143,6 +143,10 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   OpenWrt 則讀取 uci `wireless` 的 key，停用或未設密碼的頻段會顯示提示而不產生無效 QR Code。
 - LAN 設定（OpenWrt）：可改路由器 IP、子網路遮罩與 DHCP 發放範圍／租約，寫入 uci
   `network`／`dhcp`；改 IP 後程式會自動改用新位址重連。
+- 網路品質 QoS（D-Link DIR-822，v13）：可啟用整體流量整形、設定全域上／下載頻寬上限、Wi-Fi／有線
+  預設優先權（0 最高～3 最低），並為個別裝置設定下載／上傳限速與優先權。設定存在路由器
+  XMLDB `/device/likej_qos`，由 `/likej/qosd.sh` 常駐重新套用、`qosapply.sh` 以
+  iptables mangle CLASSIFY + tc HTB（LAN 各埠下載、WAN 上傳）實作；停用時清除規則。
 - 網路品質 QoS（OpenWrt）：可設定線路總上／下載頻寬與 Wi-Fi／有線優先權，個別裝置也能
   指定優先權。設定存在 uci `likej_qos`，實際整形由程式自動安裝的 `/etc/likej-qos.sh`
   負責；需要 `tc-full`、`kmod-sched-core`、`kmod-ifb`，ACL 也要允許寫入 `/etc`。

@@ -8,8 +8,9 @@
 - <code>/likej/login.htm</code> 與 <code>/docs/likej/login.htm</code>：HTTP 200（11286 bytes）、UTF-8 中文經文存在、英文完整存在、<code>login-verse hero-verse</code> 存在、十字架 SVG path 存在、LikeJ 品牌存在、無舊 <code>NEXUS</code>
 - <code>/likej/index.htm</code>：HTTP 200（3813 bytes）、十字架 path 存在、LikeJ 品牌存在、含 <code>qrcode.js</code>、無舊 <code>NEXUS</code>
 - <code>/likej/styles.css</code>：HTTP 200（40487 bytes）、新的規則存在（v5 的 <code>.login-hero .login-verse</code>、v6 的 <code>.traffic-card</code>、WPS 卡片樣式、v12 的 <code>.wifi-qr-grid</code> 等）
-- <code>/likej/app.js</code>：HTTP 200（v12 197640 bytes）、含 <code>wps-pair</code>／<code>confirm-wps</code>／<code>SetTriggerWPS</code>／<code>GetWPSStatus</code>／<code>wifiQrPayload</code>／<code>renderWifiQrCard</code>／<code>LIKEJ_BLOCK</code> 等字樣
+- <code>/likej/app.js</code>：HTTP 200（v13 206386 bytes）、含 <code>wps-pair</code>／<code>confirm-wps</code>／<code>SetTriggerWPS</code>／<code>GetWPSStatus</code>／<code>wifiQrPayload</code>／<code>renderWifiQrCard</code>／<code>LIKEJ_BLOCK</code>，以及 QoS 的 <code>mbpsToKbps</code>／<code>parseQosStatus</code>／<code>qosDecodeName</code>／<code>applyDeviceLimit</code>／<code>removeDeviceLimit</code>／<code>apiCall('qos'</code>／<code>qosErrorText</code> 等字樣
 - <code>/likej/qrcode.js</code> 與 <code>/docs/likej/qrcode.js</code>：HTTP 200（56694 bytes）
+- <code>/likej/qosctl.sh</code>（9394 bytes）、<code>/likej/qosapply.sh</code>（10706 bytes）、<code>/likej/qosd.sh</code>（995 bytes）：HTTP 200 且可執行（<code>0775</code>）
 - 舊網址 <code>/nexus/login.htm</code>、<code>/nexus/index.htm</code>、<code>/nexus/app.js</code>、<code>/nexus/api.php</code>、<code>/WiFi.html</code>、<code>/Admin.html</code>、<code>/css/style.css</code>、<code>/js/libajax.js</code>：全部 404
 
 ### 2. HNAP 與 API
@@ -18,6 +19,8 @@
 - 未登入 <code>/likej/api.php?action=status</code>：回 <code>error=unauthorized</code>
 - 登入後 <code>/likej/api.php?action=status</code>：正常輸出 uptime/loadavg/net 等
 - 登入後 <code>/likej/api.php?action=traffic</code>：200、回傳 conntrack 記錄（數 KB）
+- 登入後 <code>/likej/api.php?action=qos&amp;target=status</code>：200，含 <code>enabled=</code>／<code>up_kbps=</code>／<code>down_kbps=</code>／<code>wifi_priority=</code>／<code>lan_priority=</code>／<code>active=</code>／<code>DONE</code>
+- QoS API 驗證：無效頻寬／優先權／MAC 回 <code>error=invalid_*</code>；新增、更新、純優先權、自動移除裝置（down=0、up=0、prio=3）；裝置名稱以 URL 編碼（如 <code>%E6%B8%AC%E8%A9%A6</code>）儲存與還原；啟用後 <code>active=1</code>，停用後 <code>active=0</code> 且清除 tc／iptables 規則
 - ping、dns、wifi_restart、dns_restart 各測一次
 
 ### 3. 服務與網路
@@ -39,9 +42,9 @@ ls -l /var/htdocs/web/likej/api.php /var/htdocs/web/likej/app.js
 
 預期：
 
-- mtd0 MD5 = 本機最新 <code>extracted/r.bin</code> MD5（v12：<code>799b4fc213a653a2f68a920a6ed6f958</code>）
-- mtd1 MD5 = <code>md5(custom_fixed.seama + FF padding 到 0x780000)</code>（v12：<code>2fbf81ac30cd6cf89c5a882ae6c9d4a4</code>）
-- 檔案大小與專案正式檔一致（v12：login.htm 11286、index.htm 3813、app.js 197640、qrcode.js 56694、api.php 3010、styles.css 40487；原始碼目錄沿用 <code>nexus/</code>）
+- mtd0 MD5 = 本機最新 <code>extracted/r.bin</code> MD5（v13：<code>7f13c71d72011e53cb76b49e4b10bb8a</code>）
+- mtd1 MD5 = <code>md5(custom_fixed.seama + FF padding 到 0x780000)</code>（v13：<code>8896f3e935b3afbdc0d8b4fbaa457ac2</code>）
+- 檔案大小與專案正式檔一致（v13：login.htm 11286、index.htm 3813、app.js 206386、qrcode.js 56694、api.php 3270、api.sh 5502、styles.css 40487、qosctl.sh 9394、qosapply.sh 10706、qosd.sh 995；原始碼目錄沿用 <code>nexus/</code>）
 - <code>/var/htdocs/web/likej</code> 為指向 <code>/htdocs/web/likej</code> 的 symlink；<code>blockd.sh</code> 執行 <code>/htdocs/web/likej/blockd.sh</code>
 
 ### 5. 進階 UI 測試（headless Chrome）
@@ -80,7 +83,7 @@ chrome.exe --headless=new --disable-gpu --no-sandbox --virtual-time-budget=12000
 
 - 確認 login.htm 以 UTF-8 無 BOM 儲存、HTML 宣告 charset utf-8
 - 用 <code>.encode('utf-8') in r.content</code> 驗證實機 bytes，不要只看 <code>r.text</code>
-- 確認已把 14 個正式檔同步進 rootfs 再重建，勿直接改 extracted 內副本而忘記原始碼目錄 <code>nexus/</code> 原檔
+- 確認已把 17 個正式檔同步進 rootfs 再重建，勿直接改 extracted 內副本而忘記原始碼目錄 <code>nexus/</code> 原檔
 
 ### /docs/likej/ 404（或舊 /nexus/ 404）
 
@@ -117,8 +120,9 @@ chrome.exe --headless=new --disable-gpu --no-sandbox --virtual-time-budget=12000
 
 ## 回報前快速檢查腳本
 
-- <code>scripts/check_v12.py</code>：v12 完整靜態／API／埠檢查（LikeJ、WPS 與 Wi-Fi QR 標記、舊網址 404、封鎖與排程）
-- <code>scripts/ui_test_v12.py</code>：v12 Headless Chrome UI、WPS 與 Wi-Fi QR 模擬測試
+- <code>scripts/check_v13.py</code>：v13 完整靜態／API／埠檢查（LikeJ、WPS、Wi-Fi QR 與 QoS 後端標記、QoS API 驗證與裝置 CRUD、舊網址 404、封鎖與排程）
+- <code>scripts/ui_test_v13.py</code>：v13 Headless Chrome UI、WPS／Wi-Fi QR／QoS 頁與裝置限速新增編輯刪除測試
+- <code>scripts/check_v12.py</code>／<code>ui_test_v12.py</code>：v12 歷史版本檢查（回歸保留）
 - <code>scripts/check_v11.py</code>／<code>ui_test_v11.py</code>：v11 歷史版本檢查（回歸保留）
 - <code>scripts/live_v11_test.py</code>：v11 實機排程／封鎖／重開機持久化驗證
 - <code>scripts/ui_wan_live_v11.py</code>：v11 實機 DHCP WAN 強制換 IP UI 驗證

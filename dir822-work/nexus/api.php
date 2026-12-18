@@ -33,6 +33,13 @@ if ($AUTHORIZED_GROUP < 0) {
     del("/runtime/likej_api");
     echo $out;
   }
+  if ($action == "qos") {
+    fwrite("w", "/var/run/likej_req", $_GET["target"]);
+    setattr("/runtime/likej_api", "get", "sh /var/htdocs/web/likej/api.sh qos 2>&1");
+    $out = get("", "/runtime/likej_api");
+    del("/runtime/likej_api");
+    echo $out;
+  }
   if ($action == "time") {
     setattr("/runtime/likej_api", "get", "sh /var/htdocs/web/likej/api.sh time 2>&1");
     $out = get("", "/runtime/likej_api");

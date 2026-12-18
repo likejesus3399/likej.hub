@@ -50,6 +50,11 @@ if [ "$cmd" = "schedule" ]; then
   echo "error=invalid_schedule_request"
   exit 0
 fi
+if [ "$cmd" = "qos" ]; then
+  req=`cat /var/run/likej_req 2>/dev/null | tr -d '\000-\037\177'`
+  sh /var/htdocs/web/likej/qosctl.sh api "$req" 2>&1
+  exit 0
+fi
 if [ "$cmd" = "status" ]; then
   echo -n "uptime="
   awk '{print $1}' /proc/uptime

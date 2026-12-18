@@ -99,7 +99,7 @@ GET /likej/api.php?action=sync_time&target=YYYY.MM.DD-HH:MM:SS
 
 ## 三、建置與版本資訊（v11）
 
-- 正式前端／後端來源位於 `nexus/`（本機來源目錄沿用舊名），同步到 `extracted/rootfs/htdocs/web/likej/` 後以 `gensquashfs` 重建（`prepare_v12_build.py`；v11 為 `prepare_v11_build.py`）。
+- 正式前端／後端來源位於 `nexus/`（本機來源目錄沿用舊名），同步到 `extracted/rootfs/htdocs/web/likej/` 後以 `gensquashfs` 重建（最新 v13 為 `prepare_v13_build.py`；v12 為 `prepare_v12_build.py`、v11 為 `prepare_v11_build.py`）。
 - v11 正式檔案大小：`app.js` 194454、`login.htm`／`login.html` 11286、`index.htm`／`index.html` 3777、`styles.css` 39354、`blockctl.sh` 2531、`blockd.sh` 9722、`schedctl.sh` 3842、`api.sh` 5342、`api.php` 3010、`hmac_md5.js` 4682、`AES.js` 4057；開機腳本 `S20likej.sh`、`S94likej_block.sh`。
 - v11 產物：`custom_fixed.seama` MD5 `01b1d8dafbe6f043809b40a1e31e5cbf`、SHA-256 `041235c07ca561fdca89013ab42fb7cedfaa2b0e57e62aaa3c796e270c1404ba`；寫入後 mtd1 預期 MD5 `9de6b27ced9126929d7aa4a3816ff6fe`；`r.bin` MD5 `22db295bd2a709dc4904bf03b96d7076`。
 - 刷入最終 v11 並重開機後實機 MD5：mtd0 `22db295bd2a709dc4904bf03b96d7076`、mtd1 `9de6b27ced9126929d7aa4a3816ff6fe`；`app.js` 194454 bytes。
@@ -122,3 +122,4 @@ GET /likej/api.php?action=sync_time&target=YYYY.MM.DD-HH:MM:SS
 - **只擋轉送流量**：被封鎖裝置仍可連線 LAN 與路由器管理頁，既有連線追蹤狀態不另外清除，但新轉送封包會被 FORWARD DROP 阻擋。
 - **路由器時間**：WAN 未連線上網時無法由 NTP 校時，重開機可能回到 2000 年；請使用「同步路由器時間」校正。校時會立即影響排程判斷。
 - WPS 快速配對與 LikeJ 改名細節見 [v11：LikeJ 完整改名與 WPS 快速配對](12-wps-and-likej-rename.md)。
+- v13 每裝置 QoS 流量限制與優先權見 [v13：每裝置 QoS 流量限制與優先權](14-qos.md)。

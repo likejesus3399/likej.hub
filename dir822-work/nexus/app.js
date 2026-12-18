@@ -324,7 +324,7 @@
     macfilters: { enabled: false, allow: false, list: [] },
     forwarding: [],
     firewall: { settings: {}, status: 'Enable_BlackList', rules: [] },
-    qos: { upMbps: 100, downMbps: 100, ruleType: '', devices: [] },
+    qos: { enabled: false, upMbps: '', downMbps: '', wifiPriority: 1, lanPriority: 2, active: false, wanDev: '-', lanDevs: '-', devices: [] },
     webfilter: { method: 'DENY', urls: [] },
     guestZone: {},
     admin: {},
@@ -727,20 +727,52 @@
     return out;
   }
 
-  function parseQosInfo(resp) {
-    var out = [];
-    allByName(resp, 'QoSInfo').forEach(function (n) {
-      var mac = txt(n, 'MACAddress');
-      var ip = txt(n, 'IPAddress');
-      var host = txt(n, 'Hostname');
-      if (!mac && !ip && !host) return;
-      out.push({
-        hostname: host,
-        ip: ip,
-        mac: mac,
-        priority: txt(n, 'Priority') || '0',
-        type: txt(n, 'Type') || 'TC_WFQ'
-      });
+  function mbpsToKbps(v) {
+    var n = Number(v);
+    if (!isFinite(n) || n < 0) return NaN;
+    return Math.round(n * 1000);
+  }
+  function kbpsToMbpsText(k) {
+    k = Number(k) || 0;
+    if (k <= 0) return '';
+    return String(Math.round(k) / 1000);
+  }
+  function qosName(v) {
+    return String(v == null ? '' : v).replace(/[\x00-\x1f\x7f|;]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  }
+  function qosDecodeName(v) {
+    var s = String(v == null ? '' : v);
+    try { return decodeURIComponent(s); } catch (e) { return s; }
+  }
+  function priorityOptions(selected) {
+    var choices = [[0, '最高（0）'], [1, '高（1）'], [2, '一般（2）'], [3, '最低（3）']];
+    var sel = String(selected == null ? 2 : selected);
+    return choices.map(function (c) {
+      return '<option value="' + c[0] + '"' + (String(c[0]) === sel ? ' selected' : '') + '>' + c[1] + '</option>';
+    }).join('');
+  }
+  function priorityLabel(p) {
+    return { '0': '最高（0）', '1': '高（1）', '2': '一般（2）', '3': '最低（3）' }[String(p)] || ('一般（' + esc(p) + '）');
+  }
+  function parseQosStatus(text) {
+    var out = { devices: [] };
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line || line === 'DONE' || line.indexOf('error=') === 0) return;
+      if (line.indexOf('device=') === 0) {
+        var p = line.slice(7).split('|');
+        if (p.length < 5) return;
+        out.devices.push({
+          mac: p[0],
+          name: p[1] ? qosDecodeName(p[1]) : p[0],
+          downKbps: Number(p[2]) || 0,
+          upKbps: Number(p[3]) || 0,
+          priority: Number(p[4]) || 0
+        });
+        return;
+      }
+      var i = line.indexOf('=');
+      if (i > 0) out[line.slice(0, i)] = line.slice(i + 1);
     });
     return out;
   }
@@ -1059,18 +1091,22 @@
 
   async function loadQos() {
     var results = await Promise.allSettled([
-      hnap('GetQoSSettings'),
+      apiCall('qos', 'status'),
       hnap('GetClientInfo')
     ]);
-    if (results[0].status === 'fulfilled') {
-      var q = results[0].value;
-      var up = Number(txt(q, 'uplink')) || 102400;
-      var down = Number(txt(q, 'downlink')) || 102400;
-      state.qos.upMbps = Math.max(1, Math.round(up / 1024));
-      state.qos.downMbps = Math.max(1, Math.round(down / 1024));
-      state.qos.ruleType = txt(q, 'rule_type') || 'NOSUPPORT';
-      state.qos.devices = parseQosInfo(q);
-    }
+    if (results[0].status !== 'fulfilled') throw new Error('讀取 QoS 失敗');
+    var st = parseQosStatus(results[0].value);
+    state.qos = {
+      enabled: String(st.enabled) === '1',
+      upMbps: kbpsToMbpsText(st.up_kbps),
+      downMbps: kbpsToMbpsText(st.down_kbps),
+      wifiPriority: st.wifi_priority != null ? Number(st.wifi_priority) : 1,
+      lanPriority: st.lan_priority != null ? Number(st.lan_priority) : 2,
+      active: String(st.active) === '1',
+      wanDev: st.wan_dev || '-',
+      lanDevs: st.lan_devs || '-',
+      devices: st.devices
+    };
     if (results[1].status === 'fulfilled') state.clients = parseClients(results[1].value);
   }
 
@@ -2042,31 +2078,39 @@
   }
 
   /* ================= QoS ================= */
-  function priorityLabel(p) {
-    return { '3': '最高', '2': '高', '1': '中', '0': '一般' }[String(p)] || '一般';
-  }
   function renderQos() {
     var q = state.qos;
     var html = '<div class="page">';
-    html += pageHead('服務品質 QoS', '設定上傳 / 下載頻寬上限與裝置優先權', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
-    if (q.ruleType === 'NOSUPPORT') html += '<div class="banner warn">韌體回報此型號 QoS 規則類型為 NOSUPPORT；仍可儲存頻寬與優先權設定，實際套用效果依韌體實作而定。</div>';
-    html += '<div class="grid cols-main"><div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('sliders') + '頻寬設定</h3><p class="card-sub">單位：Mbps</p></div></div><div class="card-body"><div class="form-grid">' +
-      '<div class="field"><label>下載頻寬上限 (Mbps)</label><input type="number" min="1" data-model="qos.downMbps" value="' + esc(q.downMbps) + '"></div>' +
-      '<div class="field"><label>上傳頻寬上限 (Mbps)</label><input type="number" min="1" data-model="qos.upMbps" value="' + esc(q.upMbps) + '"></div>' +
-      '</div><div class="card-actions" style="margin-top:18px"><button class="btn btn-primary" data-action="save-qos">' + icon('save') + '儲存 QoS 設定</button></div></div></div>' +
-      '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('activity') + 'QoS 摘要</h3></div></div><div class="card-body">' +
+    html += pageHead('服務品質 QoS', '設定整體上傳／下載頻寬上限、優先權與個別裝置限速', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    if (!q.active && q.enabled) html += '<div class="banner warn">QoS 已啟用，但目前套用狀態尚未就緒；請稍候重新整理。</div>';
+    else if (!q.enabled) html += '<div class="banner">QoS 目前關閉，所有流量限制與優先權都不會生效。</div>';
+    else html += '<div class="banner violet">QoS 已啟用：下載套用於 LAN 各埠，上傳套用於 WAN 介面（' + esc(q.wanDev) + '）。</div>';
+    html += '<div class="grid cols-main"><div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('sliders') + '整體頻寬與優先權</h3><p class="card-sub">優先權 0 最高、3 最低；個別裝置設定會覆蓋預設分類</p></div></div><div class="card-body">' +
+      '<div style="margin-bottom:14px">' + switchHtml(q.enabled, 'qos.enabled', { label: '啟用流量整形（QoS）' }) + '</div>' +
+      '<div class="form-grid">' +
+      '<div class="field"><label>下載頻寬上限 (Mbps)</label><input type="number" min="0" max="10000" step="0.1" data-model="qos.downMbps" value="' + esc(q.downMbps) + '" placeholder="例如 100"></div>' +
+      '<div class="field"><label>上傳頻寬上限 (Mbps)</label><input type="number" min="0" max="10000" step="0.1" data-model="qos.upMbps" value="' + esc(q.upMbps) + '" placeholder="例如 40"></div>' +
+      '<div class="field"><label>Wi-Fi 裝置預設優先權</label><select data-model="qos.wifiPriority">' + priorityOptions(q.wifiPriority) + '</select></div>' +
+      '<div class="field"><label>有線裝置預設優先權</label><select data-model="qos.lanPriority">' + priorityOptions(q.lanPriority) + '</select></div>' +
+      '</div><div class="card-actions" style="margin-top:18px"><button class="btn btn-primary" data-action="save-qos">' + icon('save') + '儲存並套用</button></div>' +
+      '<p class="card-sub" style="margin-top:10px">啟用時下載與上傳上限都必須大於 0；關閉時所有 tc 規則與裝置限速會立即移除。WAN 未連線時將只套用下載設定。</p></div></div>' +
+      '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('activity') + 'QoS 狀態摘要</h3></div></div><div class="card-body">' +
       infoRows([
-        ['規則類型', esc(q.ruleType || '—')],
-        ['下載上限', esc(q.downMbps) + ' Mbps'],
-        ['上傳上限', esc(q.upMbps) + ' Mbps'],
-        ['優先裝置數', String(q.devices.length)]
+        ['套用狀態', q.active ? '<span class="badge green">已套用</span>' : '<span class="badge">未套用</span>'],
+        ['整體開關', q.enabled ? '啟用' : '關閉'],
+        ['下載上限', q.downMbps ? esc(q.downMbps) + ' Mbps' : '—'],
+        ['上傳上限', q.upMbps ? esc(q.upMbps) + ' Mbps' : '—'],
+        ['預設優先權', 'Wi-Fi ' + priorityLabel(q.wifiPriority) + ' · 有線 ' + priorityLabel(q.lanPriority)],
+        ['WAN 介面', '<span class="mono">' + esc(q.wanDev) + '</span>'],
+        ['LAN 介面', '<span class="mono">' + esc(q.lanDevs) + '</span>'],
+        ['裝置規則數', String(q.devices.length)]
       ]) + '</div></div></div>';
-    html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('zap') + '優先權裝置</h3><p class="card-sub">為用戶端指定 QoS 優先等級（最高 / 高 / 中 / 一般）</p></div>' +
-      '<button class="btn btn-sm" data-action="add-priority">' + icon('plus') + '新增裝置</button></div><div class="card-body"><div class="table-wrap"><table class="table"><thead><tr><th>裝置</th><th>IP</th><th>MAC</th><th>優先權</th><th style="text-align:right">操作</th></tr></thead><tbody>' +
+    html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('zap') + '個別裝置限速與優先權</h3><p class="card-sub">上／下載填 0 表示不限速；優先權 3 為最低（等同不特別調整）</p></div>' +
+      '<button class="btn btn-sm" data-action="add-priority">' + icon('plus') + '新增裝置</button></div><div class="card-body"><div class="table-wrap"><table class="table"><thead><tr><th>裝置</th><th>MAC</th><th>下載上限</th><th>上傳上限</th><th>優先權</th><th style="text-align:right">操作</th></tr></thead><tbody>' +
       (q.devices.length ? q.devices.map(function (d, i) {
-        return '<tr><td><strong>' + esc(d.hostname || '裝置') + '</strong></td><td class="mono">' + esc(d.ip || '—') + '</td><td class="mono">' + esc(d.mac || '—') + '</td><td><span class="badge violet">' + priorityLabel(d.priority) + '</span></td>' +
-          '<td style="text-align:right"><button class="btn btn-sm btn-ghost" data-action="delete-priority" data-index="' + i + '">' + icon('trash') + '刪除</button></td></tr>';
-      }).join('') : '<tr><td colspan="5" style="text-align:center;padding:26px;color:var(--muted,#94a3b8)">尚未設定優先權裝置</td></tr>') +
+        return '<tr><td><strong>' + esc(d.name || d.mac) + '</strong></td><td class="mono">' + esc(d.mac) + '</td><td>' + (d.downKbps > 0 ? esc(kbpsToMbpsText(d.downKbps)) + ' Mbps' : '不限') + '</td><td>' + (d.upKbps > 0 ? esc(kbpsToMbpsText(d.upKbps)) + ' Mbps' : '不限') + '</td><td><span class="badge violet">' + priorityLabel(d.priority) + '</span></td>' +
+          '<td style="text-align:right"><button class="btn btn-sm btn-ghost" data-action="edit-priority" data-index="' + i + '">' + icon('sliders') + '編輯</button> <button class="btn btn-sm btn-ghost" data-action="delete-priority" data-index="' + i + '">' + icon('trash') + '移除</button></td></tr>';
+      }).join('') : '<tr><td colspan="6" style="text-align:center;padding:26px;color:var(--muted,#94a3b8)">尚未設定個別裝置限速或優先權</td></tr>') +
       '</tbody></table></div></div></div></div>';
     return html;
   }
@@ -2732,26 +2776,74 @@
     }
   }
 
+  function qosErrorText(res) {
+    var s = String(res || '');
+    if (s.indexOf('invalid_bandwidth') >= 0) return '啟用時下載與上傳上限都必須大於 0';
+    if (s.indexOf('invalid_down_kbps') >= 0) return '下載上限格式不正確（0～10000 Mbps）';
+    if (s.indexOf('invalid_up_kbps') >= 0) return '上傳上限格式不正確（0～10000 Mbps）';
+    if (s.indexOf('invalid_wifi_priority') >= 0 || s.indexOf('invalid_lan_priority') >= 0) return '優先權需為 0～3';
+    if (s.indexOf('invalid_mac') >= 0) return 'MAC 位址格式不正確';
+    if (s.indexOf('invalid_priority') >= 0) return '裝置優先權需為 0～3';
+    if (s.indexOf('busy') >= 0) return '路由器忙碌中，請稍後再試';
+    var m = s.match(/error=([a-z0-9_]+)/i);
+    return m ? m[1] : '未知錯誤';
+  }
   async function saveQos(btn) {
     var q = state.qos;
-    var up = Math.max(1, Number(q.upMbps) || 1);
-    var down = Math.max(1, Number(q.downMbps) || 1);
-    var inner = '<uplink>' + (up * 1024) + '</uplink><downlink>' + (down * 1024) + '</downlink><QoSInfoData>';
-    q.devices.forEach(function (d) {
-      inner += '<QoSInfo><Hostname>' + xmlEsc(d.hostname || '') + '</Hostname><IPAddress>' + xmlEsc(d.ip || '') + '</IPAddress>' +
-        '<MACAddress>' + xmlEsc(d.mac || '') + '</MACAddress><Priority>' + xmlEsc(d.priority || '0') + '</Priority><Type>TC_WFQ</Type></QoSInfo>';
-    });
-    inner += '</QoSInfoData>';
-    busy(btn, true);
+    var enabled = q.enabled ? 1 : 0;
+    var down = mbpsToKbps(q.downMbps === '' ? 0 : q.downMbps);
+    var up = mbpsToKbps(q.upMbps === '' ? 0 : q.upMbps);
+    if (!isFinite(down) || !isFinite(up) || down < 0 || up < 0 || down > 10000000 || up > 10000000) { toast('頻寬上限請填 0～10000 Mbps', 'error'); return; }
+    if (enabled && (down <= 0 || up <= 0)) { toast('啟用 QoS 時下載與上傳上限都必須大於 0', 'error'); return; }
+    var wp = Number(q.wifiPriority);
+    var lp = Number(q.lanPriority);
+    if (!(wp >= 0 && wp <= 3 && lp >= 0 && lp <= 3)) { toast('優先權需為 0～3', 'error'); return; }
+    if (btn) busy(btn, true);
     try {
-      var res = await hnapSet('SetQoSSettings', inner);
-      addEvent('已儲存 QoS 設定', 'ok');
-      toast(res === 'REBOOT' ? 'QoS 設定已儲存，路由器可能需要重新啟動' : 'QoS 設定已儲存', 'ok');
+      var res = await apiCall('qos', 'settings|' + enabled + '|' + up + '|' + down + '|' + wp + '|' + lp);
+      if (String(res).indexOf('ok=1') < 0) { toast('儲存 QoS 失敗：' + qosErrorText(res), 'error'); return; }
+      addEvent('已更新 QoS 設定（' + (enabled ? '啟用' : '關閉') + '）', 'ok');
+      toast(enabled ? 'QoS 設定已儲存並套用' : 'QoS 已關閉', 'ok');
       await loadQos();
-      renderPage();
+      if (state.page === 'qos') renderPage();
     } catch (e) {
       toast('儲存 QoS 失敗：' + (e.message || e), 'error');
-    } finally { busy(btn, false); }
+    } finally { if (btn) busy(btn, false); }
+  }
+  async function applyDeviceLimit(mac, name, downMbps, upMbps, priority, btn) {
+    var m = String(mac || '').trim().toLowerCase();
+    if (!/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(m) || m === '00:00:00:00:00:00') { toast('MAC 位址格式不正確', 'error'); return false; }
+    var down = mbpsToKbps(downMbps === '' ? 0 : downMbps);
+    var up = mbpsToKbps(upMbps === '' ? 0 : upMbps);
+    if (!isFinite(down) || !isFinite(up) || down < 0 || up < 0 || down > 1000000 || up > 1000000) { toast('裝置限速請填 0～1000 Mbps（0 為不限速）', 'error'); return false; }
+    var pr = Number(priority);
+    if (!(pr >= 0 && pr <= 3)) { toast('優先權需為 0～3', 'error'); return false; }
+    var nm = qosName(name) || m;
+    if (btn) busy(btn, true);
+    try {
+      var res = await apiCall('qos', 'device|' + m + '|' + encodeURIComponent(nm) + '|' + down + '|' + up + '|' + pr);
+      if (String(res).indexOf('ok=1') < 0) { toast('設定裝置限制失敗：' + qosErrorText(res), 'error'); return false; }
+      toast(down === 0 && up === 0 && pr >= 3 ? '已移除裝置限制' : '已儲存裝置限速與優先權', 'ok');
+      await loadQos();
+      if (state.page === 'qos') renderPage();
+      return true;
+    } catch (e) {
+      toast('設定裝置限制失敗：' + (e.message || e), 'error');
+      return false;
+    } finally { if (btn) busy(btn, false); }
+  }
+  async function removeDeviceLimit(index) {
+    var d = state.qos.devices[index];
+    if (!d) return;
+    try {
+      var res = await apiCall('qos', 'remove|' + d.mac);
+      if (String(res).indexOf('ok=1') < 0) { toast('移除裝置限制失敗：' + qosErrorText(res), 'error'); return; }
+      toast('已移除裝置限制', 'ok');
+      await loadQos();
+      if (state.page === 'qos') renderPage();
+    } catch (e) {
+      toast('移除裝置限制失敗：' + (e.message || e), 'error');
+    }
   }
 
   async function saveWebFilter(silent) {
@@ -2942,10 +3034,26 @@
     var opts = state.clients.map(function (c, i) {
       return '<option value="' + i + '">' + esc((c.nickname || c.deviceName || c.mac) + ' (' + (c.ip || c.mac) + ')') + '</option>';
     }).join('');
-    openModal('新增優先裝置', '從目前連線裝置選擇一台並指定 QoS 優先權', '<form data-form="add-priority"><div class="modal-body"><div class="form-grid">' +
-      '<div class="field span-2"><label>裝置</label><select name="client" required>' + (opts || '<option value="">沒有可用裝置</option>') + '</select></div>' +
-      '<div class="field"><label>優先權</label><select name="priority"><option value="3">最高</option><option value="2" selected>高</option><option value="1">中</option><option value="0">一般</option></select></div>' +
+    opts += '<option value="manual">手動輸入 MAC 位址…</option>';
+    openModal('新增裝置限速／優先權', '選擇目前連線裝置，或手動輸入 MAC 位址', '<form data-form="add-priority"><div class="modal-body"><div class="form-grid">' +
+      '<div class="field span-2"><label>連線裝置</label><select name="client">' + opts + '</select></div>' +
+      '<div class="field"><label>手動 MAC（選填，上方選「手動」時必填）</label><input name="mac" placeholder="aa:bb:cc:dd:ee:ff" maxlength="17"></div>' +
+      '<div class="field"><label>名稱（選填）</label><input name="name" maxlength="40" placeholder="例如客廳電視"></div>' +
+      '<div class="field"><label>下載上限 (Mbps，0=不限)</label><input type="number" name="down" min="0" max="1000" step="0.1" value="0"></div>' +
+      '<div class="field"><label>上傳上限 (Mbps，0=不限)</label><input type="number" name="up" min="0" max="1000" step="0.1" value="0"></div>' +
+      '<div class="field"><label>優先權</label><select name="priority">' + priorityOptions(2) + '</select></div>' +
       '</div></div><div class="modal-foot"><button type="button" class="btn btn-ghost" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">' + icon('plus') + '新增</button></div></form>');
+  }
+  function openEditPriority(index) {
+    var d = state.qos.devices[index];
+    if (!d) return;
+    openModal('編輯裝置限速／優先權', d.mac, '<form data-form="edit-priority" data-index="' + index + '"><div class="modal-body"><div class="form-grid">' +
+      '<div class="field"><label>MAC 位址</label><input value="' + esc(d.mac) + '" disabled></div>' +
+      '<div class="field"><label>名稱</label><input name="name" maxlength="40" value="' + esc(d.name || '') + '"></div>' +
+      '<div class="field"><label>下載上限 (Mbps，0=不限)</label><input type="number" name="down" min="0" max="1000" step="0.1" value="' + esc(kbpsToMbpsText(d.downKbps) || '0') + '"></div>' +
+      '<div class="field"><label>上傳上限 (Mbps，0=不限)</label><input type="number" name="up" min="0" max="1000" step="0.1" value="' + esc(kbpsToMbpsText(d.upKbps) || '0') + '"></div>' +
+      '<div class="field"><label>優先權</label><select name="priority">' + priorityOptions(d.priority) + '</select></div>' +
+      '</div></div><div class="modal-foot"><button type="button" class="btn btn-ghost" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">' + icon('save') + '儲存</button></div></form>');
   }
   function openEditClient(index) {
     var c = state.clients[index];
@@ -3100,9 +3208,14 @@
     }
     if (action === 'save-qos') { saveQos(el); return; }
     if (action === 'add-priority') { openAddPriority(); return; }
+    if (action === 'edit-priority') {
+      var epi = Number(el.getAttribute('data-index'));
+      if (!isNaN(epi)) openEditPriority(epi);
+      return;
+    }
     if (action === 'delete-priority') {
       var qi = Number(el.getAttribute('data-index'));
-      if (!isNaN(qi)) { state.qos.devices.splice(qi, 1); saveQos(); }
+      if (!isNaN(qi)) removeDeviceLimit(qi);
       return;
     }
     if (action === 'filfer-clients') return;
@@ -3357,13 +3470,20 @@
       return;
     }
     if (kind === 'add-priority') {
-      var pci = Number(fd.get('client'));
-      var prio = String(fd.get('priority') || '0');
-      var c = state.clients[pci];
-      if (!c) { toast('請選擇裝置', 'error'); return; }
-      state.qos.devices.push({ hostname: c.nickname || c.deviceName || c.mac, ip: c.ip || '', mac: c.mac || '', priority: prio, type: 'TC_WFQ' });
-      closeModal();
-      await saveQos();
+      var pci = fd.get('client');
+      var c = pci === 'manual' ? null : state.clients[Number(pci)];
+      var mac = String(fd.get('mac') || '').trim() || (c ? (c.mac || '') : '');
+      var nm = String(fd.get('name') || '').trim() || (c ? (c.nickname || c.deviceName || c.mac || '') : '');
+      var subp = ev.submitter || form.querySelector('button[type="submit"]');
+      if (await applyDeviceLimit(mac, nm, fd.get('down'), fd.get('up'), fd.get('priority'), subp)) closeModal();
+      return;
+    }
+    if (kind === 'edit-priority') {
+      var ei = Number(form.getAttribute('data-index'));
+      var ed = state.qos.devices[ei];
+      if (!ed) { toast('找不到裝置設定', 'error'); return; }
+      var sube = ev.submitter || form.querySelector('button[type="submit"]');
+      if (await applyDeviceLimit(ed.mac, String(fd.get('name') || '').trim() || ed.name, fd.get('down'), fd.get('up'), fd.get('priority'), sube)) closeModal();
       return;
     }
     if (kind === 'add-domain') {

@@ -52,5 +52,6 @@ ls -l /var/htdocs/web/likej/login.htm
 | v6 | 建置後另行記錄 | 建置後另行記錄 | 裝置流量監控（conntrack） |
 | v11 | <code>22db295bd2a709dc4904bf03b96d7076</code> | <code>9de6b27ced9126929d7aa4a3816ff6fe</code> | LikeJ 完整改名、WPS PBC 快速配對 |
 | v12 | <code>799b4fc213a653a2f68a920a6ed6f958</code> | <code>2fbf81ac30cd6cf89c5a882ae6c9d4a4</code> | 管理介面 Wi-Fi QR Code 掃碼連線 |
+| v13 | <code>7f13c71d72011e53cb76b49e4b10bb8a</code> | <code>8896f3e935b3afbdc0d8b4fbaa457ac2</code> | 每裝置 QoS 流量限制與優先權 |
 
 > 雜湊只是該次建置的驗證值；只要 rootfs 或檔案內容改變，數值就會改變。

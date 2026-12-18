@@ -1,0 +1,12 @@
+import pathlib,re
+p=pathlib.Path(r'G:\impl\likej.hub\dir822-work\nexus\app.js')
+L=p.read_text(encoding='utf-8').splitlines()
+def show(a,b):
+    print('=====',a,b)
+    for i in range(a-1,min(b,len(L))): print(f'{i+1}: {L[i]}')
+for i,l in enumerate(L,1):
+    if 'var state =' in l or 'blocks:' in l: print('STATE',i,l[:200])
+show(770,835)
+show(1938,1995)
+show(2518,2545)
+show(2670,2725)

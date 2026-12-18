@@ -1,0 +1,3 @@
+echo OK_ALIVE
+/bin/true
+echo SH_SHELL=ok

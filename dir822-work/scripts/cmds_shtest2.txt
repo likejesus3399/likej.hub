@@ -1,0 +1,10 @@
+echo 'f() { echo HI; }; f' > /var/run/fn1.sh
+sh /var/run/fn1.sh 2>&1
+echo 'f () { echo HI2; }; f' > /var/run/fn2.sh
+sh /var/run/fn2.sh 2>&1
+echo 'export A=1; echo ${A:-x}' > /var/run/env1.sh
+sh /var/run/env1.sh 2>&1
+echo 'A=2; sh -c "echo SUB=$A"' > /var/run/env2.sh
+sh /var/run/env2.sh 2>&1
+echo 'A=2; export A; echo EXPORTED=$A' > /var/run/env3.sh
+sh /var/run/env3.sh 2>&1

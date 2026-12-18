@@ -1,0 +1,13 @@
+echo ===INITD
+ls -l /etc/init0.d/
+echo ===STARTSH
+sh /etc/init0.d/S99nexus_block.sh start
+echo ===AFTER
+sleep 2
+cat /var/run/nexus_blockd.pid 2>&1
+ps | grep blockd
+echo ===LOG
+ls -l /var/run/nexus_block* 2>&1
+echo ===TRYD
+sh /htdocs/web/nexus/blockd.sh
+echo RC=$?

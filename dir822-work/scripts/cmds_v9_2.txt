@@ -1,0 +1,5 @@
+echo ===BG
+cat /var/run/bgtest /var/run/bglog /var/run/bgdone 2>&1
+echo ===FLASH
+cat /var/run/doflash.sh
+echo END

@@ -1,0 +1,20 @@
+import pathlib, hashlib, struct
+b=pathlib.Path(r'G:\\impl\\likej.hub\\dir822-work\\extracted')
+up=(b/'up.bin').read_bytes()
+orig=(b/'orig_fixed.seama').read_bytes()
+new=(b/'custom_fixed.seama').read_bytes()
+print('up len',len(up),hex(len(up)))
+print('rootfs magic up',up[0x150060:0x150064])
+print('r match up',up[0x150060:0x150060+0x53d000]==(b/'r.bin').read_bytes())
+print('new len',len(new),hex(len(new)))
+print('orig head',orig[:0x1c].hex())
+print('new  head',new[:0x1c].hex())
+print('meta same',orig[0x1c:0x1c+0x24]==new[0x1c:0x1c+0x24], new[0x1c:0x1c+0x24])
+pay=new[0x40:]
+print('payload len',len(pay),hex(len(pay)),'md5',hashlib.md5(pay).hexdigest(),'hdr',new[12:28].hex())
+assert hashlib.md5(pay).digest()==new[12:28]
+print('md5 ok')
+print('plain prefix/suffix matches dec_b02?', end=' ')
+orig_dec=pathlib.Path(r'G:\\impl\\likej.hub\\dir822-work\\firmware\\dec_b02.bin').read_bytes()
+plain=(b.parent/'firmware'/'DIR822C1_FW315WWb02_custom_plain.bin').read_bytes()
+print(plain[:0x34]==orig_dec[:0x34], plain[0x34+len(new):]==orig_dec[0x34+len(new):], len(plain), len(orig_dec))

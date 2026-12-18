@@ -1,0 +1,16 @@
+echo ===PS
+ps 2>&1 | awk 'NR<=60{print}'
+echo ===PROCNET
+ls /proc/net 2>&1
+echo ===PROCDIR
+ls /proc | grep -Ei 'rtl|wlan|wirel|ath|819|smp' 2>&1
+echo ===IWPRIV
+/usr/sbin/iwpriv 2>&1
+/usr/sbin/iwpriv wlan0 2>&1 | awk 'NR<=40{print}'
+/usr/sbin/iwlist wlan0 2>&1 | awk 'NR<=25{print}'
+echo ===SYSFS
+find /sys/class/net/wlan0 -maxdepth 2 -type f 2>/dev/null | awk 'NR<=30{print}'
+ls /sys/kernel/debug 2>&1
+echo ===LSUSB
+ls /proc/bus/usb/devices /dev/usb* /dev/ttyUSB* 2>&1
+echo END

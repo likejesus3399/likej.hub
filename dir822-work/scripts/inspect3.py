@@ -1,0 +1,10 @@
+import pathlib
+root=pathlib.Path(r'G:\\impl\\likej.hub\\dir822-work\\extracted\\rootfs\\htdocs\\web')
+t=(root/'Ethernet.html').read_text(errors='replace')
+i=t.find('function closeEditPOP')
+print('=== closeEditPOP ===')
+print(t[i:i+5600])
+t=(root/'Internet.html').read_text(errors='replace')
+i=t.find('case"PPPoE"')
+print('=== PPPoE ===')
+print(t[i:i+3600])

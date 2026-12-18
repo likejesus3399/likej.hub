@@ -1,0 +1,18 @@
+echo ===CHAIN
+/usr/sbin/iptables -S NEXUS_BLOCK 2>&1
+/usr/sbin/iptables -S FORWARD | awk 'NR<=4{print}'
+echo ===XML
+/usr/sbin/xmldbc -g /device/nexus_blocks
+echo XEND
+echo ===DB
+ls -l /var/run/nexus_blocks.tsv /var/run/nexus_block* 2>&1
+cat /var/run/nexus_blocks.tsv 2>&1
+echo ===RUN
+ls -l /var/run/nbtest* 2>&1
+cat /var/run/nexus_blockd.pid 2>&1
+ps | grep -E 'blockd|api.sh|blockctl|xmldb' 2>&1
+echo ===UP
+cat /proc/uptime
+echo ===MD5
+/usr/sbin/openssl md5 /dev/mtdblock/0 /dev/mtdblock/1
+echo END

@@ -1,0 +1,14 @@
+echo ===UP
+cat /proc/uptime
+echo ===INIT
+ls -l /etc/init0.d/S94nexus_block.sh /etc/init0.d/S99nexus_block.sh 2>&1
+echo ===BLOCKD
+cat /var/run/nexus_blockd.pid 2>&1
+ls -l /proc/`cat /var/run/nexus_blockd.pid 2>/dev/null` 2>&1 | awk 'NR<=2{print}'
+echo ===KILLRC
+awk 'NR<=4{print}' /var/killrc0
+echo ===MD5
+/usr/sbin/openssl md5 /dev/mtdblock/0 /dev/mtdblock/1 2>&1
+echo ===PSBD
+ps | grep -E 'blockd|S94' 2>&1
+echo END

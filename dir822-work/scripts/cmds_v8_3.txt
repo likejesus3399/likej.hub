@@ -1,0 +1,6 @@
+/usr/sbin/iptables -S NEXUS_BLOCK 2>&1
+/usr/sbin/iptables -S FORWARD | awk 'NR<=4{print}'
+echo XML
+/usr/sbin/xmldbc -g /device/nexus_blocks
+echo
+cat /var/run/nexus_blocks.tsv

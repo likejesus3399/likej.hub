@@ -1,0 +1,5 @@
+echo ===TREE
+for d in /proc/[0-9]*; do p=`echo $d | cut -d/ -f3`; s=`cat $d/stat 2>/dev/null`; pp=`echo "$s" | awk '{print $4}'`; cm=`echo "$s" | awk '{print $2}'`; if [ "$pp" = "24" ] || [ "$pp" = "1" ]; then c=`cat $d/cmdline 2>/dev/null`; echo "$p pp=$pp $cm :: $c"; fi; done
+echo ===S98S99
+for d in /proc/[0-9]*; do c=`cat $d/cmdline 2>/dev/null`; case "$c" in *S98*|*S99*|*nexus*|*block*) p=`echo $d | cut -d/ -f3`; echo "$p $c";; esac; done
+echo ===END

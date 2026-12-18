@@ -1,0 +1,15 @@
+echo ===PS
+ps
+cat /var/run/nexus_blockd.pid 2>&1
+echo ===P1
+cat /proc/895/stat 2>&1
+echo
+cat /proc/895/status 2>&1 | awk 'NR<=8{print}'
+echo ===P2
+cat /proc/8561/stat 2>&1
+echo
+cat /proc/8561/status 2>&1 | awk 'NR<=8{print}'
+echo ===LS
+ls -ld /proc/895 /proc/8561 2>&1
+ls -l /proc/895/fd /proc/8561/fd 2>&1
+echo END

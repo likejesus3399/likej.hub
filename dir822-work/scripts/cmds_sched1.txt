@@ -1,0 +1,18 @@
+echo ===DATE
+/usr/sbin/openssl version 2>&1
+date
+date '+%Y-%m-%d %H:%M:%S %u %w %H%M'
+echo ===TZ
+cat /etc/TZ 2>&1
+echo TZENV
+echo $TZ 2>&1
+echo ===BUSY
+ls -l /bin/date /usr/bin/date 2>&1
+/bin/date +%u 2>&1
+/bin/date +%H%M 2>&1
+echo ===UCI
+cat /etc/config/time 2>&1 | awk 'NR<=8{print}'
+cat /etc/defnodes/defaultvalue.xml 2>/dev/null | grep -i -E 'time|zone' | awk 'NR<=10{print}'
+echo ===XMLSCH
+/usr/sbin/xmldbc -g /device/nexus_block_schedules 2>&1
+echo END

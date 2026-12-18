@@ -1,0 +1,15 @@
+echo ===PS
+ps | grep -E 'block|api|httpd|sh ' 
+echo ===LOCK
+ls -ld /var/run/nexus_block.lock 2>&1
+cat /var/run/nexus_block.lock/pid 2>&1
+echo ===FILES
+ls -l /var/run/nexus_* /var/run/bd.log /var/run/nexus_req 2>&1
+cat /var/run/nexus_blocks.tsv
+echo ===REQ
+cat /var/run/nexus_req 2>&1
+echo ===
+cat /var/run/bd.log 2>&1
+echo ===XML
+/usr/sbin/xmldbc -g /device/nexus_blocks
+echo XEND

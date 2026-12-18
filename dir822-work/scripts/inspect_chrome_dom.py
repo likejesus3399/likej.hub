@@ -1,0 +1,10 @@
+import pathlib,re
+p=pathlib.Path(r'G:\impl\likej.hub\dir822-work\extracted\chrome_dom.html')
+t=p.read_text(encoding='utf-8',errors='replace')
+print('len',len(t))
+print('title', re.findall(r'<title>(.*?)</title>',t)[:1])
+print('traffic-card', 'traffic-card' in t, 'trafficBody', 'trafficBody' in t)
+i=t.find('trafficBody')
+print(t[i-300:i+2500] if i>=0 else t[:2500])
+err=pathlib.Path(r'G:\impl\likej.hub\dir822-work\extracted\chrome_err.txt').read_text(encoding='utf-8',errors='replace')
+print('ERR',err[:1000])

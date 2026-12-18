@@ -1,0 +1,7 @@
+echo ===UP
+cat /proc/uptime
+echo ===LOG
+cat /var/run/flash.log 2>&1
+echo ===MTD
+/usr/sbin/openssl md5 /dev/mtdblock/1 2>&1
+echo END

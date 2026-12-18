@@ -1,0 +1,14 @@
+echo ===S80telnetd
+cat /etc/init0.d/S80telnetd.sh
+echo ===S95watchdog
+cat /etc/init0.d/S95watchdog.sh
+echo ===S20nexus
+cat /etc/init0.d/S20nexus.sh
+echo ===S65logd
+cat /etc/init0.d/S65logd.sh
+echo ===S98UPNP
+cat /etc/init0.d/S98UPNP-alive.sh
+echo ===MNT
+mount | awk 'NR<=12{print}'
+echo ===TMPFS
+ls -ld /etc/init0.d /htdocs /var/run

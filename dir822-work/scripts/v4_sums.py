@@ -1,0 +1,11 @@
+import pathlib,hashlib
+b=pathlib.Path(r'G:\impl\likej.hub\dir822-work')
+seama=(b/'extracted'/'custom_fixed.seama').read_bytes()
+up=(b/'extracted'/'up.bin').read_bytes()
+r=(b/'extracted'/'r.bin').read_bytes()
+m1=seama+b'\xff'*(0x780000-len(seama))
+print('seama len',len(seama),'md5',hashlib.md5(seama).hexdigest(),'sha256',hashlib.sha256(seama).hexdigest())
+print('up md5',hashlib.md5(up).hexdigest(),'sha256',hashlib.sha256(up).hexdigest())
+print('expected mtd1 md5',hashlib.md5(m1).hexdigest())
+print('r md5',hashlib.md5(r).hexdigest())
+print('plain sha256',hashlib.sha256((b/'firmware'/'DIR822C1_FW315WWb02_custom_plain.bin').read_bytes()).hexdigest())

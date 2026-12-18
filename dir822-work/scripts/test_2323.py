@@ -1,0 +1,10 @@
+import socket,time
+s=socket.socket(); s.settimeout(3); s.connect(('192.168.0.1',2323))
+time.sleep(0.5)
+try: print('RECV',repr(s.recv(1024)))
+except Exception as e: print('recv err',e)
+s.sendall(b'echo HELLO2323; cat /proc/self/status | grep Uid\n')
+time.sleep(0.5)
+try: print('RECV2',repr(s.recv(4096)))
+except Exception as e: print('recv2 err',e)
+s.close()

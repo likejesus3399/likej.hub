@@ -1,0 +1,4 @@
+sh /var/run/nbtest/ctl.sh list 2>&1
+head -3 /var/run/nbtest/blocklib.sh 2>&1
+wc -l /var/run/nbtest/blocklib.sh
+sed -n '1,12p' /var/run/nbtest/blocklib.sh 2>&1

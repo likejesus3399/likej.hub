@@ -1,0 +1,17 @@
+import pathlib
+base=pathlib.Path(r'G:\impl\likej.hub\dir822-work\nexus')
+print('==== api.sh ====')
+print((base/'api.sh').read_text(encoding='utf-8'))
+print('==== api.php ====')
+print((base/'api.php').read_text(encoding='utf-8'))
+t=(base/'app.js').read_text(encoding='utf-8')
+def show(term,before=0,after=900):
+    i=t.find(term)
+    print('====',term,'@',i)
+    print(t[max(0,i-before):i+after])
+show('function renderClients()',0,2300)
+show('async function navigate(page, force)',0,1100)
+show('function startPolling()',0,1100)
+show("if (action === 'refresh')",500,400)
+show('function clientFiltered()',0,700)
+show('function parseClients',0,100)

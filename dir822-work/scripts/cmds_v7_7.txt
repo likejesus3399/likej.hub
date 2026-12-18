@@ -1,0 +1,11 @@
+echo ===12728
+ls /proc/12728 2>&1
+echo ===CMD
+cat /proc/12728/cmdline 2>&1
+echo ===STAT
+cat /proc/12728/stat 2>&1
+echo ===DB
+cat /var/run/nexus_blocks.tsv
+echo ===PS
+ps
+echo ===END

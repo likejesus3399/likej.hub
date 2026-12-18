@@ -1,0 +1,8 @@
+f() { echo HI_FROM_F; }
+f
+echo RC=$?
+export TESTVAR=ABC
+echo TESTVAR=$TESTVAR
+echo DEF=${TESTVAR:-default}
+sh -c 'echo SUB=$TESTVAR'
+echo BASH=$BASH_VERSION

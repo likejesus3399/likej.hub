@@ -1,0 +1,5 @@
+echo ===PROCS
+for d in /proc/[0-9]*; do p=`echo $d | cut -d/ -f3`; c=`cat $d/cmdline 2>/dev/null`; echo "$p $c"; done
+echo ===STATS
+for d in /proc/[0-9]*; do p=`echo $d | cut -d/ -f3`; s=`cat $d/stat 2>/dev/null`; echo "$p $s"; done
+echo ===END

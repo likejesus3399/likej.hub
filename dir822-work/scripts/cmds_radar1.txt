@@ -1,0 +1,24 @@
+echo ===UNAME
+uname -a
+cat /proc/cpuinfo | awk 'NR<=22{print}'
+echo ===MEM
+cat /proc/meminfo | awk 'NR<=4{print}'
+echo ===NET
+ls /sys/class/net
+echo ===WIRELESS
+iwconfig 2>&1
+cat /proc/net/wireless 2>&1
+echo ===TOOLS
+which iw iwlist wlanconfig athstats iwpriv wl wlc hostapd udhcpc tcpdump 2>&1
+ls /usr/sbin | grep -Ei 'iw|wlan|ath|wl|radar|scan' 2>&1
+ls /sbin | grep -Ei 'iw|wlan|ath|wl|radar|scan' 2>&1
+echo ===MODS
+lsmod 2>&1
+cat /proc/modules 2>&1 | awk 'NR<=25{print}'
+echo ===DRV
+ls /sys/module | awk 'NR<=40{print}'
+ls /proc/net | grep -Ei 'wirel|ath|wlan|rt|wl|mt' 2>&1
+echo ===USB
+ls /proc/bus/usb 2>&1
+ls /sys/bus/usb/devices 2>&1 | awk 'NR<=10{print}'
+echo END

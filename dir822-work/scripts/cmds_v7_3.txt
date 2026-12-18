@@ -1,0 +1,9 @@
+echo ===PROC
+ls /proc/7714 2>&1
+echo ===PSALL
+ps | tail -n 12
+echo ===RCS
+cat /etc/init0.d/rcS
+echo ===DB
+ls -l /var/run/nexus_blocks.tsv
+cat /var/run/nexus_blocks.tsv

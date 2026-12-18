@@ -1,0 +1,20 @@
+echo ===UP
+cat /proc/uptime
+echo ===APP
+/usr/sbin/openssl md5 /htdocs/web/nexus/app.js /var/run/nexus_blockd.pid 2>&1
+ls -l /htdocs/web/nexus/app.js
+echo ===INIT
+ls -l /etc/init0.d/S94nexus_block.sh /etc/init0.d/S99nexus_block.sh 2>&1
+awk 'NR<=3{print}' /var/killrc0
+echo ===MD5
+/usr/sbin/openssl md5 /dev/mtdblock/0 /dev/mtdblock/1 2>&1
+echo ===STATE
+/usr/sbin/iptables -S NEXUS_BLOCK 2>&1
+/usr/sbin/iptables -S FORWARD | awk 'NR<=3{print}'
+/usr/sbin/xmldbc -g /device/nexus_blocks
+echo XEND
+cat /var/run/nexus_blocks.tsv 2>&1
+ls -l /var/run/nexus_block* /var/run/nexus_blocks* /var/run/nbtest* 2>&1
+cat /var/run/nexus_blockd.pid 2>&1
+ps | grep -E 'blockd|xmldb' 2>&1
+echo END

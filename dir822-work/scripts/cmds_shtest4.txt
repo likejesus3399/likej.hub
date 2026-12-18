@@ -1,0 +1,9 @@
+echo 'f() {' > /var/run/fn3.sh
+echo 'echo HI3' >> /var/run/fn3.sh
+echo '}' >> /var/run/fn3.sh
+echo 'f' >> /var/run/fn3.sh
+sh /var/run/fn3.sh 2>&1
+sh -c 'A=1; echo DEF=${A:-x}' 2>&1
+sh -c 'unset A; echo DEF=${A:-x}' 2>&1
+sh -c 'A=1; echo DEF=${A-x}' 2>&1
+sh /var/run/nbtest/ctl.sh list 2>&1

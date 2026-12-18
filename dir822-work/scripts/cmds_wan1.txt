@@ -1,0 +1,13 @@
+echo ===DATE
+date
+date '+%Y-%m-%d %H:%M:%S %u %w %H%M %Z'
+echo ===TOOLS
+ls /usr/sbin /usr/bin /sbin /bin 2>/dev/null | grep -Ei 'ntp|sntp|rdate|ppp|udhcpc|date|hwclock|service' | sort -u
+echo ===SCRIPTS
+ls /etc/scripts 2>/dev/null | grep -Ei 'ntp|time|wan|ppp|inet|dial|clock'
+echo ===SERVICE
+ls /etc/services 2>/dev/null | awk 'NR<=40{print}'
+echo ===WANCONF
+ls -l /etc/wan* /var/run/wan* 2>&1
+/usr/sbin/xmldbc -g /device/wan 2>&1 | awk 'NR<=8{print}'
+echo END

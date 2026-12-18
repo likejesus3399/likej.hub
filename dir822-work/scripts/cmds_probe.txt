@@ -1,0 +1,5 @@
+/usr/sbin/xmldbc -d /var/probe.xml
+wc -l -c /var/probe.xml
+awk 'NR<=4{print substr($0,1,240)}' /var/probe.xml
+grep -o '<[A-Za-z0-9_.-]*>' /var/probe.xml
+rm -f /var/probe.xml

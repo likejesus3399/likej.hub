@@ -1,0 +1,11 @@
+echo ===UP
+cat /proc/uptime
+echo ===FILES
+ls -l /var/run/flash.log /var/firmware.seama /var/run/doflash.sh 2>&1
+echo ===LOG
+cat /var/run/flash.log 2>&1
+echo ===MTD
+/usr/sbin/openssl md5 /dev/mtdblock/0 /dev/mtdblock/1 2>&1
+echo ===SERV
+ls -l /htdocs/web/nexus/app.js 2>&1
+echo END

@@ -1,0 +1,4 @@
+echo ===TREE288
+for d in /proc/[0-9]*; do p=`echo $d | cut -d/ -f3`; s=`cat $d/stat 2>/dev/null`; pp=`echo "$s" | awk '{print $4}'`; if [ "$pp" = "288" ] || [ "$pp" = "15037" ] || [ "$pp" = "15038" ]; then c=`cat $d/cmdline 2>/dev/null`; echo "$p pp=$pp :: $c"; fi; done
+echo ===KILLRC0HEAD
+awk 'NR<=3{print}' /var/killrc0

@@ -1,0 +1,12 @@
+echo ===BIN
+echo PATH=$PATH
+for d in /bin /sbin /usr/bin /usr/sbin /etc/scripts /var/run; do ls $d 2>/dev/null | grep -E '^(event|service|xmldbc|date|ntpclient|ntp_run|udhcpc|pppd|ppp-status|settime|setdate)' | awk -v d=$d '{print d"/"$0}'; done
+echo ===E1
+ls -l /var/run/ntp_run.sh 2>&1
+cat /var/run/ntp_run.sh 2>&1 | awk 'NR<=30{print}'
+echo ===E2
+ls -l /etc/init0.d | grep -Ei 'wan|ppp|ntp|time|net' | awk 'NR<=20{print}'
+echo ===DATE_TEST
+date -u -d @1700000000 '+%Y-%m-%d %H:%M:%S' 2>&1
+date -d @1700000000 '+%Y-%m-%d %H:%M:%S' 2>&1
+echo END

@@ -1,0 +1,11 @@
+echo ===LOCK
+ls -ld /var/run/nexus_block.lock 2>&1
+cat /var/run/nexus_block.lock/pid 2>&1
+echo
+if [ -f /var/run/nexus_block.lock/pid ]; then p=`cat /var/run/nexus_block.lock/pid`; ls -ld /proc/$p 2>&1; cat /proc/$p/cmdline; echo; fi
+echo ===FILES
+ls -l /var/run/nexus_block* /var/run/nexus_blocks* 2>&1
+echo ===BD
+cat /var/run/nexus_blockd.pid 2>&1
+ps | grep blockd
+echo END

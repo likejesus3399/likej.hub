@@ -1,0 +1,17 @@
+echo ===DATE_TZ
+TZ=CST-8 date '+%Y-%m-%d %H:%M:%S %u %H %M %s'
+TZ=GMT-08:00 date '+%Y-%m-%d %H:%M:%S %u %H %M %s'
+date -u '+%Y-%m-%d %H:%M:%S %u %H %M %s'
+echo ===DATE_HELP
+date --help 2>&1 | awk 'NR<=20{print}'
+echo ===CMDS
+which event service xmldbc awk date ntpclient 2>&1
+echo ===PROC
+ps | grep -E 'pppd|udhcpc|ntp|dnsmasq|wan|event' | grep -v grep
+echo ===ETC_TZ
+ls -l /etc/TZ /var/run/ntp* 2>&1
+cat /etc/TZ 2>&1
+echo ===HNAP_STATUS
+ls /var/run | grep -Ei 'wan|ppp|ntp|time' | awk 'NR<=30{print}'
+echo ===DONE
+echo END

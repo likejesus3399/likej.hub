@@ -1,0 +1,14 @@
+echo ===WIRELESS
+cat /proc/net/wireless 2>&1
+echo ===PROCWLan
+ls /proc/wlan0 /proc/wlan1 2>&1
+ls /proc/custom_Passthru_wlan 2>&1
+echo ===WLANPROC
+for f in /proc/net/wireless /proc/wlan0/* /proc/wlan1/*; do if [ -f "$f" ]; then echo ---$f; cat "$f" 2>&1 | awk 'NR<=15{print}'; fi; done
+echo ===TOPO
+cat /var/topology.conf 2>&1 | awk 'NR<=80{print}'
+echo ===HOSTAPD
+ls /usr/sbin/hostapd* /usr/bin/hostapd* /usr/sbin/*cli* /usr/bin/*cli* 2>&1
+echo ===TMP
+ls /tmp /var/run | grep -Ei 'hostapd|wlan|wifi|sock|sta' 2>&1
+echo END

@@ -1,0 +1,14 @@
+# Local build outputs, firmware images, backups and vendor tools (not source)
+backup/
+extracted/
+firmware/
+tools/
+stage_block/
+nexus-dev/
+ui-prototype/
+scripts/__pycache__/
+*.bin
+*.img
+*.seama
+*.squashfs
+*.pid

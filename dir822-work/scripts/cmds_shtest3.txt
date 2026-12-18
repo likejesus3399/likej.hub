@@ -1,0 +1,6 @@
+sed -n '1,3p' /var/run/fn1.sh
+sed -n '1,3p' /var/run/env1.sh
+sh /var/run/env1.sh 2>&1
+sh -c 'A=1; export A; echo A=$A' 2>&1
+sh -c 'export A=1; echo A=$A; echo DEF=${A:-x}' 2>&1
+/bin/busybox 2>&1 | awk 'NR<=2{print}'

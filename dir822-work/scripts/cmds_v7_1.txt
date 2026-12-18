@@ -1,0 +1,14 @@
+echo ===PS
+ps | grep blockd
+echo ===PIDF
+cat /var/run/nexus_blockd.pid
+echo ===FILES
+ls -l /htdocs/web/nexus/blockctl.sh /htdocs/web/nexus/blockd.sh /etc/init0.d/S99nexus_block.sh /var/htdocs/web/nexus
+echo ===CHAINS
+/usr/sbin/iptables -S NEXUS_BLOCK 2>&1
+/usr/sbin/iptables -S FORWARD | awk 'NR<=5{print}'
+echo ===XML
+/usr/sbin/xmldbc -g /device/nexus_blocks
+echo XEND
+echo ===MD5
+md5sum /dev/mtdblock/0 /dev/mtdblock/1

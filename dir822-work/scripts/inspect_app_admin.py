@@ -1,0 +1,11 @@
+import pathlib
+p=pathlib.Path(r'G:\impl\likej.hub\dir822-work\nexus\app.js')
+t=p.read_text(encoding='utf-8')
+i=t.find('function backupConfig')
+print(t[i-1500:i+1800])
+i=t.find('function changePassword')
+print('===== changePassword =====')
+print(t[i:i+2600])
+i=t.find('async function loadAdmin')
+print('===== loadAdmin =====')
+print(t[i:i+1800])

@@ -1,0 +1,20 @@
+/usr/sbin/xmldbc -s /device/nexus_probe "hello"
+/usr/sbin/xmldbc -g /device/nexus_probe
+echo
+/etc/scripts/dbsave.sh
+echo DBSAVE_RC=$?
+/usr/sbin/xmldbc -d /var/probe.xml
+grep -n nexus_probe /var/probe.xml
+/usr/sbin/xmldbc -X /device/nexus_probe
+/usr/sbin/xmldbc -g /device/nexus_probe
+echo
+/etc/scripts/dbsave.sh
+echo DBSAVE2_RC=$?
+/usr/sbin/xmldbc -d /var/probe2.xml
+grep -n nexus_probe /var/probe2.xml
+wc -c /var/probe.xml /var/probe2.xml
+rm -f /var/probe.xml /var/probe2.xml
+/usr/sbin/iptables -S FORWARD
+/usr/sbin/iptables -S
+sleep 0.1
+echo SLEEP01_RC=$?

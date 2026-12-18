@@ -1,0 +1,11 @@
+echo ===SHN
+sh -n /htdocs/web/nexus/blockd.sh 2>&1; echo NRC=$?
+echo ===LAUNCH
+(sh /htdocs/web/nexus/blockd.sh > /var/run/bd.log 2>&1 &)
+sleep 3
+echo ===LOG
+cat /var/run/bd.log
+echo ===PS
+ps | grep blockd
+echo ===PROCLS
+ls -l /var/run/nexus_block*

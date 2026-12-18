@@ -1,0 +1,13 @@
+echo ===CHAIN
+/usr/sbin/iptables -S NEXUS_BLOCK 2>&1
+/usr/sbin/iptables -S FORWARD | awk 'NR<=4{print}'
+echo ===XML
+/usr/sbin/xmldbc -g /device/nexus_blocks
+echo XEND
+echo ===DB
+ls -l /var/run/nexus_blocks.tsv 2>&1
+cat /var/run/nexus_blocks.tsv 2>&1
+echo ===PID
+cat /var/run/nexus_blockd.pid 2>&1
+ps | grep blockd
+echo END

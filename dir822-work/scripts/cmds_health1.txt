@@ -1,0 +1,20 @@
+echo ===UP
+cat /proc/uptime
+echo ===PROCS
+ps | grep -E 'hostapd|httpd|blockd|updatewifi|lld2d|arpmonitor|telnetd|xmldb'
+echo ===WIFI
+/sbin/iwconfig wlan0
+echo ---
+/sbin/iwconfig wlan1
+echo ===KILLRC
+awk 'NR<=3{print}' /var/killrc0
+echo ===BLOCKD
+cat /var/run/nexus_blockd.pid 2>&1
+echo ===CHAIN
+/usr/sbin/iptables -S NEXUS_BLOCK 2>&1
+cat /var/run/nexus_blocks.tsv 2>&1
+echo ===MD5
+/usr/sbin/openssl md5 /dev/mtdblock/0 /dev/mtdblock/1 2>&1
+echo ===LOG
+ls -l /var/log 2>&1 | awk 'NR<=8{print}'
+echo END

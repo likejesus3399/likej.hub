@@ -17,6 +17,18 @@ public sealed class DlinkDir822Provider : IRouterProvider
         RouterFeature.PortForwarding | RouterFeature.DhcpReservation |
         RouterFeature.ScheduledReboot;
 
+    /// <summary>
+    /// 讀取 Wi-Fi 設定（密碼解密後僅供顯示 QR Code；不支援寫入密碼）。
+    /// </summary>
+    public async Task<WifiSettings?> LoadWifiSettingsAsync(RouterConfig config, CancellationToken ct = default)
+    {
+        var bands = await WifiAdmin.ReadAsync(config, ct);
+        if (bands.Count == 0) return null;
+        return new WifiSettings(bands.Select(b => new WifiBandConfig(
+            b.Band, b.Enabled, b.Ssid, b.Password, !b.Broadcast,
+            b.Channel, b.Mode, b.TxPower, b.Security)).ToList());
+    }
+
     public async Task<RouterSnapshot> LoadAsync(RouterConfig config, CancellationToken ct = default)
     {
         var info = await RouterData.LoadAsync(config, ct);

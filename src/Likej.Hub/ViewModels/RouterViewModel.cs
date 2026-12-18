@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Likej.Hub.Core;
 using Likej.Hub.Core.Models;
 using Likej.Hub.Core.Net;
@@ -51,6 +52,9 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     private int _polling;
     private int _refreshing;
     private IRouterProvider _provider;
+    private WifiSettings? _wifiSettings;
+    private int _wifiQrEpoch;
+    private bool _wifiQrAttempted;
     private string _wanTraffic = "--";
     private string _wanRate = "--";
     private string _lanRate = "--";
@@ -89,6 +93,20 @@ public sealed class RouterViewModel : INotifyPropertyChanged
 
         public bool ShowPower => Enabled && !string.IsNullOrWhiteSpace(PowerText);
         public bool ShowDisabled => !Enabled;
+    }
+
+    /// <summary>Wi-Fi 分頁的掃碼連線卡片：一個頻段一張 QR Code。</summary>
+    public sealed record WifiQrVm(
+        string Band, string Ssid, string Message, ImageSource? Image,
+        string BadgeText, Brush BadgeBrush, Brush BadgeBg)
+    {
+        public string BandLabel =>
+            Band.Contains("5", StringComparison.Ordinal) ? "5 GHz" :
+            Band.Contains("2", StringComparison.Ordinal) ? "2.4 GHz" : Band;
+
+        public string DisplaySsid => string.IsNullOrWhiteSpace(Ssid) ? "未設定 SSID" : Ssid;
+        public bool HasImage => Image != null;
+        public bool ShowMessage => Image == null;
     }
 
     public RouterViewModel(RouterConfig config, SyslogHub hub)
@@ -208,6 +226,8 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     public ObservableCollection<KvItem> WanItems { get; } = new();
     public ObservableCollection<KvItem> LanDetailItems { get; } = new();
     public ObservableCollection<WifiBandVm> WifiBands { get; } = new();
+    public ObservableCollection<WifiQrVm> WifiQrs { get; } = new();
+    public bool HasWifiQrs => WifiQrs.Count > 0;
     public ObservableCollection<KvItem> FilterItems { get; } = new();
     public ObservableCollection<KvItem> RateItems { get; } = new();
     public ObservableCollection<TrafficRow> TrafficRows { get; } = new();
@@ -789,6 +809,11 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     public void SetConfig(RouterConfig config)
     {
         Config = config;
+        _wifiQrEpoch++;
+        _wifiSettings = null;
+        _wifiQrAttempted = false;
+        WifiQrs.Clear();
+        OnPropertyChanged(nameof(HasWifiQrs));
         NetLog.SetSource(SyslogHub.SourceOf(config));
         var provider = RouterProviders.Resolve(config);
         if (!ReferenceEquals(provider, _provider))
@@ -879,6 +904,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             if (CanManageWebFilter) extras.Add(LoadWebFilterAsync());
             if (CanManageSchedule) extras.Add(LoadRebootScheduleAsync());
             if (CanManagePause) extras.Add(LoadPauseRowsAsync());
+            if (_provider.Features.HasFlag(RouterFeature.Wifi)) extras.Add(LoadWifiQrAsync());
             if (extras.Count > 0)
             {
                 var all = Task.WhenAll(extras);
@@ -1157,6 +1183,127 @@ public sealed class RouterViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>重新讀取 Wi-Fi 設定（含密碼）並更新 QR Code；只在記憶體中處理，失敗不影響主畫面。</summary>
+    public async Task LoadWifiQrAsync()
+    {
+        var epoch = _wifiQrEpoch;
+        var provider = _provider;
+        try
+        {
+            var settings = provider.Features.HasFlag(RouterFeature.Wifi)
+                ? await provider.LoadWifiSettingsAsync(Config)
+                : null;
+            if (epoch != _wifiQrEpoch || !ReferenceEquals(provider, _provider)) return;
+            _wifiSettings = settings;
+        }
+        catch
+        {
+            if (epoch != _wifiQrEpoch || !ReferenceEquals(provider, _provider)) return;
+            _wifiSettings = null;
+        }
+        _wifiQrAttempted = true;
+        RebuildWifiQrs();
+    }
+
+    private void RebuildWifiQrs()
+    {
+        var info = _info;
+        var rows = new List<WifiQrVm>();
+        var haveSettings = _wifiSettings is { Bands.Count: > 0 };
+        if (haveSettings)
+        {
+            foreach (var band in _wifiSettings!.Bands)
+            {
+                var radio = info?.Radios.FirstOrDefault(r => string.Equals(r.Band, band.Band, StringComparison.OrdinalIgnoreCase));
+                var ssid = string.IsNullOrWhiteSpace(band.Ssid) ? radio?.Ssid ?? "" : band.Ssid;
+                var security = string.IsNullOrWhiteSpace(band.Security) ? radio?.Security ?? "" : band.Security;
+                rows.Add(BuildWifiQr(band.Band, band.Enabled, ssid, band.Password, security,
+                    haveSettings: true, loading: false));
+            }
+        }
+        else if (info != null && info.Radios.Count > 0)
+        {
+            foreach (var radio in info.Radios)
+                rows.Add(BuildWifiQr(radio.Band, radio.Enabled, radio.Ssid, "", radio.Security,
+                    haveSettings: false, loading: !_wifiQrAttempted));
+        }
+        else if (info != null && !string.IsNullOrWhiteSpace(info.Ssid))
+        {
+            rows.Add(BuildWifiQr("Wi-Fi", true, info.Ssid, "", "", haveSettings: false, loading: !_wifiQrAttempted));
+        }
+
+        WifiQrs.Clear();
+        foreach (var row in rows) WifiQrs.Add(row);
+        OnPropertyChanged(nameof(HasWifiQrs));
+    }
+
+    private static WifiQrVm BuildWifiQr(
+        string band, bool enabled, string ssid, string password, string security,
+        bool haveSettings, bool loading)
+    {
+        var open = WifiQr.IsOpenSecurity(security);
+        string badge;
+        Brush badgeBrush, badgeBg;
+        if (!enabled)
+        {
+            badge = "已停用";
+            badgeBrush = UiTheme.Amber;
+            badgeBg = UiTheme.WithAlpha(UiTheme.Amber, 0.12);
+        }
+        else if (open)
+        {
+            badge = "開放網路";
+            badgeBrush = UiTheme.Amber;
+            badgeBg = UiTheme.WithAlpha(UiTheme.Amber, 0.12);
+        }
+        else
+        {
+            badge = "加密網路";
+            badgeBrush = UiTheme.Green;
+            badgeBg = UiTheme.WithAlpha(UiTheme.Green, 0.12);
+        }
+
+        string message = "";
+        ImageSource? image = null;
+        if (!enabled)
+        {
+            message = "此頻段目前未啟用";
+        }
+        else if (string.IsNullOrWhiteSpace(ssid))
+        {
+            message = "尚未設定 SSID";
+        }
+        else if (!haveSettings)
+        {
+            message = loading ? "正在讀取 Wi-Fi 密碼…" : "讀不到 Wi-Fi 設定，無法產生 QR Code";
+        }
+        else
+        {
+            var payload = WifiQr.BuildPayload(ssid, password, enabled, security);
+            if (payload.Length == 0)
+            {
+                message = "尚未設定 Wi-Fi 密碼";
+            }
+            else
+            {
+                var bitmap = WifiQr.Render(payload);
+                if (bitmap == null)
+                {
+                    message = "無法產生 QR Code";
+                }
+                else
+                {
+                    var source = BitmapSource.Create(bitmap.Width, bitmap.Height, 96, 96,
+                        PixelFormats.Bgra32, null, bitmap.Pixels, bitmap.Stride);
+                    source.Freeze();
+                    image = source;
+                }
+            }
+        }
+
+        return new WifiQrVm(band ?? "", ssid ?? "", message, image, badge, badgeBrush, badgeBg);
+    }
+
     private void Apply(RouterSnapshot snapshot)
     {
         var info = snapshot.Info;
@@ -1251,6 +1398,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             }
         }
 
+        RebuildWifiQrs();
         SyncWifiRows(info.Clients);
 
         FilterItems.Clear();

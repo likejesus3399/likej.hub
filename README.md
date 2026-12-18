@@ -137,6 +137,10 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 - 無線網路設定（OpenWrt）：分頁上的「無線設定」可改 2.4G／5G 的 SSID、密碼、頻道、頻寬與
   發射功率，寫入 uci `wireless` 後 reload；套用時無線裝置會短暫斷線重連。D-Link 韌體沒有
   可寫的介面，這個按鈕不會出現。
+- Wi-Fi 掃碼連線：Wi-Fi 分頁左側「Wi-Fi 掃碼連線」卡片會為 2.4G／5G 各產生一張 `WIFI:` 格式 QR Code，
+  手機相機或 Google Lens 掃描即可直接連線、不必手動輸入密碼；密碼更新後隨 30 秒刷新自動重畫。
+  QR Code 只在程式記憶體中產生，不落地成檔案也不寫入紀錄；D-Link 密碼由 HNAP 加密欄位解密後唯讀使用，
+  OpenWrt 則讀取 uci `wireless` 的 key，停用或未設密碼的頻段會顯示提示而不產生無效 QR Code。
 - LAN 設定（OpenWrt）：可改路由器 IP、子網路遮罩與 DHCP 發放範圍／租約，寫入 uci
   `network`／`dhcp`；改 IP 後程式會自動改用新位址重連。
 - 網路品質 QoS（OpenWrt）：可設定線路總上／下載頻寬與 Wi-Fi／有線優先權，個別裝置也能

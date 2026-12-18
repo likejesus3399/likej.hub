@@ -39,7 +39,7 @@ public partial class WifiSettingsWindow : Window
         SetStatus("正在讀取無線設定…", UiTheme.TextDim);
         HintText.Text = _modern
             ? "密碼留空表示維持原設定。發射功率以 dBm 為單位，台灣地區 2.4G 上限 30 dBm、5G 通常 23～30 dBm。"
-            : "密碼與加密方式暫不開放修改：這台路由器的密碼欄位是加密字串，格式還在確認中，誤寫會讓裝置無法連線。";
+            : "密碼與加密方式暫不開放修改：DIR-822 的密碼欄位是原廠加密格式，目前僅解密供 QR Code 顯示，尚未支援寫入。";
 
         try
         {

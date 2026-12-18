@@ -4,7 +4,7 @@ namespace Likej.Hub.Core.Net;
 
 /// <summary>
 /// 無線電設定（SSID、廣播、頻道）的讀寫。
-/// 密碼欄位刻意不開放：DIR-822 的 Key 是加密字串，格式尚未確認，亂寫會讓裝置連不上。
+/// 密碼欄位只讀顯示（QR Code 用）：DIR-822 的 Key 是原廠自訂加密格式，寫入尚未開放。
 /// </summary>
 public static class WifiAdmin
 {
@@ -24,7 +24,8 @@ public static class WifiAdmin
         bool Qos,
         string Schedule,
         bool Coexistence,
-        string Security)
+        string Security,
+        string Password = "")
     {
         public string ChannelText => Channel <= 0 ? "自動" : Channel.ToString();
     }
@@ -43,7 +44,7 @@ public static class WifiAdmin
                 "<RadioID>" + radioId + "</RadioID>", ct);
             var security = await DlinkHnap.CallAsync(baseUrl, session, "GetWLanRadioSecurity",
                 "<RadioID>" + radioId + "</RadioID>", ct);
-            list.Add(Parse(band, radioId, settings, security));
+            list.Add(Parse(band, radioId, settings, security, session.PrivateKey));
         }
         return list;
     }
@@ -84,7 +85,7 @@ public static class WifiAdmin
             "<RadioID>" + radioId + "</RadioID>", ct);
         var security = await DlinkHnap.CallAsync(baseUrl, session, "GetWLanRadioSecurity",
             "<RadioID>" + radioId + "</RadioID>", ct);
-        var after = Parse(wanted.Band, radioId, settings, security);
+        var after = Parse(wanted.Band, radioId, settings, security, session.PrivateKey);
 
         if (after.Enabled != wanted.Enabled)
             return wanted.Band + " 的啟用狀態沒有成功寫入（目前：" + (after.Enabled ? "開啟" : "關閉") + "）。";
@@ -100,23 +101,42 @@ public static class WifiAdmin
 
     public static string RadioId(string band) => band == "5G" ? "5GHZ" : "2.4GHZ";
 
-    private static BandSettings Parse(string band, string radioId, string settings, string security)
+    private static BandSettings Parse(
+        string band, string radioId, string settings, string security, string privateKey)
     {
         string Text(string tag) => (DlinkHnap.Tag(settings, tag) ?? "").Trim();
         int Number(string tag) => int.TryParse(DlinkHnap.Tag(settings, tag), out var value) ? value : 0;
         bool FlagOf(string tag) => string.Equals(DlinkHnap.Tag(settings, tag), "true", StringComparison.OrdinalIgnoreCase);
 
-        var type = (DlinkHnap.Tag(security, "Type") ?? "").Trim().Replace("OR", "/");
-        var enc = (DlinkHnap.Tag(security, "Encryption") ?? "").Trim().Replace("ORA", "/A");
+        var typeRaw = (DlinkHnap.Tag(security, "Type") ?? "").Trim();
+        var encRaw = (DlinkHnap.Tag(security, "Encryption") ?? "").Trim();
+        var type = typeRaw.Replace("OR", "/");
+        var enc = encRaw.Replace("ORA", "/A");
         var secure = string.Join(" · ", new[] { type, enc }.Where(x => x.Length > 0));
+        var securityEnabled = DlinkHnap.Tag(security, "Enabled") is { } secEnabled
+            ? string.Equals(secEnabled, "true", StringComparison.OrdinalIgnoreCase)
+            : true;
+        var isOpen = !securityEnabled ||
+                     typeRaw.Equals("OPEN", StringComparison.OrdinalIgnoreCase) ||
+                     typeRaw.Equals("NONE", StringComparison.OrdinalIgnoreCase) ||
+                     typeRaw.Length == 0;
+        if (isOpen) secure = "OPEN";
         var schedule = Text("ScheduleName");
+
+        var password = "";
+        var keyRaw = (DlinkHnap.Tag(security, "Key") ?? "").Trim();
+        if (!isOpen && keyRaw.Length > 0)
+        {
+            try { password = DlinkHnap.DecryptWifiKey(keyRaw, privateKey); }
+            catch { password = ""; }
+        }
 
         return new BandSettings(
             band, radioId,
             FlagOf("Enabled"), Text("SSID"), FlagOf("SSIDBroadcast"),
             Text("Mode"), Number("Channel"), Number("ChannelWidth"), Number("TXPower"),
             FlagOf("QoS"), schedule.Length > 0 ? schedule : "ALWAYS", FlagOf("Coexistence"),
-            secure);
+            secure, password);
     }
 
     private static string BaseUrl(RouterConfig config) =>

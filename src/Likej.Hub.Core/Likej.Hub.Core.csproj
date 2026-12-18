@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="ZXing.Net" Version="0.16.9" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 流量整形腳本：路由器被重置後由程式自動補回。 -->
     <EmbeddedResource Include="Resources\likej-qos.sh" LogicalName="likej-qos.sh" />
     <EmbeddedResource Include="Resources\likej-qos.init" LogicalName="likej-qos.init" />

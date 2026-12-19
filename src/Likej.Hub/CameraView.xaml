@@ -403,6 +403,47 @@
                             </StackPanel>
                         </TabItem>
 
+                        <TabItem Header="時間">
+                            <StackPanel>
+                                <TextBlock Text="攝影機時間" Style="{StaticResource FieldLabel}" Margin="0,2,0,6" />
+                                <TextBlock Text="{Binding DeviceTimeText}"
+                                           Style="{StaticResource MonoText}" FontSize="13" TextWrapping="Wrap" />
+
+                                <TextBlock Text="模式／時區" Style="{StaticResource FieldLabel}" Margin="0,12,0,6" />
+                                <TextBlock Text="{Binding DeviceTimeZoneText}"
+                                           Style="{StaticResource MonoText}" FontSize="11" TextWrapping="Wrap" />
+
+                                <TextBlock Text="與本機時間差異" Style="{StaticResource FieldLabel}" Margin="0,12,0,6" />
+                                <TextBlock Text="{Binding DeviceTimeOffsetText}"
+                                           Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" />
+
+                                <Grid Margin="0,16,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Content="同步電腦時間"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Height="38" Padding="0" Margin="0,0,4,0"
+                                            IsEnabled="{Binding CanSyncTime}"
+                                            Click="SyncTime_Click" />
+                                    <Button Grid.Column="1" Content="重新讀取"
+                                            Style="{StaticResource GhostButton}"
+                                            Height="38" Padding="0" Margin="4,0,0,0"
+                                            IsEnabled="{Binding CanSyncTime}"
+                                            Click="RefreshTime_Click" />
+                                </Grid>
+
+                                <TextBlock Text="{Binding TimeSyncStatus}"
+                                           Style="{StaticResource MutedText}" FontSize="11"
+                                           TextWrapping="Wrap" Margin="0,10,0,0" />
+
+                                <TextBlock Text="「同步電腦時間」會把攝影機切到手動模式，並以這台電腦現在的時間重設；時區保留攝影機原本的設定。原本用 NTP 自動對時的話，改成手動後就不會再自動同步，需要時再到攝影機設定改回。"
+                                           Style="{StaticResource MutedText}" FontSize="10"
+                                           TextWrapping="Wrap" Margin="0,10,0,0" />
+                            </StackPanel>
+                        </TabItem>
+
                         <TabItem Header="連線">
                             <StackPanel>
                                 <TextBlock Text="名稱" Style="{StaticResource FieldLabel}" Margin="0,2,0,6" />

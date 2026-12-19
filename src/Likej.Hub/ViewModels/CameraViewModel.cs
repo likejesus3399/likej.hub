@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
@@ -55,6 +56,11 @@ public sealed class CameraViewModel : INotifyPropertyChanged
     private bool _canIris;
     private bool _canImage;
     private bool _canLdc;
+    private string _deviceTimeText = "尚未讀取";
+    private string _deviceTimeZoneText = "--";
+    private string _deviceTimeOffsetText = "--";
+    private string _timeSyncStatus = "";
+    private bool _timeBusy;
     private int _speedLevel = 4;
     private int _brightness = 50;
     private int _contrast = 50;
@@ -208,6 +214,44 @@ public sealed class CameraViewModel : INotifyPropertyChanged
         get => _saturation;
         set { _saturation = Math.Clamp(value, 0, 100); OnPropertyChanged(); }
     }
+
+    public string DeviceTimeText
+    {
+        get => _deviceTimeText;
+        private set { _deviceTimeText = value; OnPropertyChanged(); }
+    }
+
+    public string DeviceTimeZoneText
+    {
+        get => _deviceTimeZoneText;
+        private set { _deviceTimeZoneText = value; OnPropertyChanged(); }
+    }
+
+    public string DeviceTimeOffsetText
+    {
+        get => _deviceTimeOffsetText;
+        private set { _deviceTimeOffsetText = value; OnPropertyChanged(); }
+    }
+
+    public string TimeSyncStatus
+    {
+        get => _timeSyncStatus;
+        private set { _timeSyncStatus = value; OnPropertyChanged(); }
+    }
+
+    public bool TimeBusy
+    {
+        get => _timeBusy;
+        private set
+        {
+            _timeBusy = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSyncTime));
+        }
+    }
+
+    /// <summary>讀取或同步時間進行中就停用按鈕，避免連點重複送出。</summary>
+    public bool CanSyncTime => !_timeBusy;
 
     public ObservableCollection<CameraPresetItem> Presets { get; } = new();
 
@@ -380,6 +424,17 @@ public sealed class CameraViewModel : INotifyPropertyChanged
                 CanLdc = false;
             }
 
+            try
+            {
+                ApplyTimeInfo(await client.GetTimeAsync());
+            }
+            catch
+            {
+                // 時間讀不到不影響雲台控制；時間分頁的「重新讀取」可以再試一次。
+                DeviceTimeText = "讀取失敗";
+                DeviceTimeOffsetText = "--";
+            }
+
             await RefreshPresetsAsync(quiet: true);
             await ProbeSdkAsync();
 
@@ -535,6 +590,91 @@ public sealed class CameraViewModel : INotifyPropertyChanged
             Contrast = actual.Contrast;
             Saturation = actual.Saturation;
         }, "套用影像參數");
+    }
+
+    // ── 時間 ────────────────────────────────────────────────────────────
+
+    /// <summary>重新讀取攝影機時間與時區，順便算出和這台電腦差多少。</summary>
+    public async Task RefreshTimeAsync()
+    {
+        if (TimeBusy) return;
+        TimeBusy = true;
+        TimeSyncStatus = "讀取攝影機時間…";
+
+        try
+        {
+            ApplyTimeInfo(await EnsureClient().GetTimeAsync());
+            TimeSyncStatus = "已讀取攝影機時間。";
+        }
+        catch (Exception ex)
+        {
+            DeviceTimeText = "讀取失敗";
+            DeviceTimeOffsetText = "--";
+            TimeSyncStatus = "讀取失敗：" + Friendly(ex);
+        }
+        finally
+        {
+            TimeBusy = false;
+        }
+    }
+
+    /// <summary>把攝影機時間重設為這台電腦現在的時間（寫入後已在用戶端重讀驗證）。</summary>
+    public async Task SyncTimeAsync()
+    {
+        if (TimeBusy) return;
+        TimeBusy = true;
+        TimeSyncStatus = "同步中…";
+
+        try
+        {
+            var info = await EnsureClient().SyncTimeAsync(DateTimeOffset.Now);
+            ApplyTimeInfo(info);
+
+            var drift = info.LocalTime is { } time ? Math.Abs((time - DateTimeOffset.Now).TotalSeconds) : double.MaxValue;
+            TimeSyncStatus = drift <= 5
+                ? "已同步為電腦時間。"
+                : "已寫入電腦時間，但讀回的攝影機時間仍有差異，請稍後按「重新讀取」確認。";
+        }
+        catch (Exception ex)
+        {
+            TimeSyncStatus = "同步失敗：" + Friendly(ex);
+        }
+        finally
+        {
+            TimeBusy = false;
+        }
+    }
+
+    private void ApplyTimeInfo(CameraTimeInfo info)
+    {
+        DeviceTimeText = info.LocalTime?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                         ?? (string.IsNullOrWhiteSpace(info.LocalTimeText) ? "--" : info.LocalTimeText);
+
+        var mode = string.IsNullOrWhiteSpace(info.Mode) ? "模式未回報" : info.Mode;
+        var zone = string.IsNullOrWhiteSpace(info.TimeZone) ? "時區未回報" : info.TimeZone;
+        DeviceTimeZoneText = $"{mode} · {zone}";
+
+        if (info.LocalTime is not { } time)
+        {
+            DeviceTimeOffsetText = "無法解析攝影機回報的時間";
+            return;
+        }
+
+        var drift = time - DateTimeOffset.Now;
+        DeviceTimeOffsetText = drift.TotalSeconds > 5
+            ? $"攝影機快 {FormatDrift(drift)}"
+            : drift.TotalSeconds < -5
+                ? $"攝影機慢 {FormatDrift(drift)}"
+                : "與電腦時間幾乎一致";
+    }
+
+    private static string FormatDrift(TimeSpan drift)
+    {
+        var abs = drift.Duration();
+        if (abs.TotalDays >= 1) return $"{(int)abs.TotalDays} 天 {(int)abs.Hours} 小時";
+        if (abs.TotalHours >= 1) return $"{(int)abs.TotalHours} 小時 {(int)abs.Minutes} 分";
+        if (abs.TotalMinutes >= 1) return $"{(int)abs.TotalMinutes} 分 {(int)abs.Seconds} 秒";
+        return $"{(int)Math.Round(abs.TotalSeconds)} 秒";
     }
 
     private async Task RunControlAsync(Func<CameraClient, Task> action, string label)

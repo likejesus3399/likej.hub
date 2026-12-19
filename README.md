@@ -277,11 +277,13 @@ start.bat
 ## 發佈
 
 ```powershell
-.\publish.cmd
+.\publish.cmd -Run
 ```
 
-發佈會先關閉執行中的 Likej.Hub，再輸出單一執行檔到 `bin\Likej.Hub.exe`。
-程式本身也有單一實例限制，重複開啟會把既有視窗帶到前景。
+發佈會先關閉執行中的 Likej.Hub，再輸出單一執行檔到 `bin\Likej.Hub.exe`，`-Run` 會接著啟動新版本。
+只執行 `publish.cmd` 則只發佈、不啟動。程式本身也有單一實例限制，重複開啟會把既有視窗帶到前景。
+
+修改 WPF 程式碼後，專案預設會執行 `publish.cmd -Run` 完成發佈與重啟；詳細規則見 `AGENTS.md`。
 
 ## 圖示
 

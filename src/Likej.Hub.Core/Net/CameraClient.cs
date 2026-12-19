@@ -232,6 +232,155 @@ public sealed class CameraClient : IDisposable
         }
     }
 
+    // ── 時間 ────────────────────────────────────────────────────────────
+
+    /// <summary>讀取攝影機的時間模式、本地時間與時區（GET /ISAPI/System/time）。</summary>
+    public async Task<CameraTimeInfo> GetTimeAsync(CancellationToken ct = default)
+    {
+        var doc = await GetDocumentAsync("ISAPI/System/time", ct).ConfigureAwait(false);
+        return ParseTime(doc);
+    }
+
+    /// <summary>
+    /// 把攝影機切到手動模式並重設為指定時間（通常是這台電腦現在的時間），時區保留攝影機原本的設定。
+    /// 讀回整份 Time、只改 timeMode／localTime 再寫回，寫完立刻重讀驗證。
+    /// </summary>
+    public async Task<CameraTimeInfo> SyncTimeAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        var doc = await GetDocumentAsync("ISAPI/System/time", ct).ConfigureAwait(false);
+        var root = doc.Root ?? throw new InvalidOperationException("攝影機沒有回傳 Time 設定。");
+
+        SetChild(root, "timeMode", "manual");
+        SetChild(root, "localTime", now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture));
+
+        var timeZone = root.Elements().FirstOrDefault(e => e.Name.LocalName == "timeZone");
+        if (string.IsNullOrWhiteSpace(timeZone?.Value))
+            SetChild(root, "timeZone", ToHikvisionTimeZone(now.Offset));
+
+        await SendAsync(HttpMethod.Put, "ISAPI/System/time",
+            doc.ToString(SaveOptions.DisableFormatting), ct).ConfigureAwait(false);
+
+        return await GetTimeAsync(ct).ConfigureAwait(false);
+    }
+
+    private static CameraTimeInfo ParseTime(XDocument doc)
+    {
+        string Value(string name) =>
+            doc.Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() ?? "";
+
+        var localTimeText = Value("localTime");
+        var timeZone = Value("timeZone");
+        return new CameraTimeInfo(
+            Value("timeMode"),
+            localTimeText,
+            timeZone,
+            ParseLocalTime(localTimeText, timeZone));
+    }
+
+    /// <summary>
+    /// 海康 localTime 的偏移後綴不一定可靠：有些韌體永遠回 +00:00，真正的時區在 timeZone 欄位
+    /// （POSIX 寫法，符號相反，例如 CST-8:00:00 是 UTC+8）。後綴非零時用後綴，否則用 timeZone 換算，
+    /// 這樣「與電腦時間差異」才不會被假的 +00:00 誤導成 8 小時。
+    /// </summary>
+    private static DateTimeOffset? ParseLocalTime(string text, string timeZone)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        text = text.Trim();
+
+        // 只認 YYYY-MM-DDTHH:mm:ss 這段牆上時間；偏移後綴單獨解析。
+        if (!DateTime.TryParseExact(text[..Math.Min(19, text.Length)], "yyyy-MM-dd'T'HH:mm:ss",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var wall))
+            return null;
+
+        var suffixOffset = ParseSuffixOffset(text);
+        TimeSpan effective;
+        if (suffixOffset is { } suffix && suffix != TimeSpan.Zero)
+            effective = suffix;
+        else if (TryParseHikvisionOffset(timeZone, out var zoneOffset))
+            effective = zoneOffset;
+        else
+            effective = suffixOffset ?? TimeSpan.Zero;
+
+        return new DateTimeOffset(wall, effective);
+    }
+
+    private static TimeSpan? ParseSuffixOffset(string text)
+    {
+        if (text.EndsWith("Z", StringComparison.OrdinalIgnoreCase)) return TimeSpan.Zero;
+
+        // 時間 'T' 之後的第一個 +／- 才是偏移符號；日期裡的 - 不能算。
+        var signIndex = -1;
+        for (var i = 11; i < text.Length; i++)
+        {
+            if (text[i] is '+' or '-') { signIndex = i; break; }
+        }
+
+        if (signIndex < 0) return null;
+        var sign = text[signIndex] == '-' ? -1 : 1;
+        var parts = text[(signIndex + 1)..].Split(':');
+        if (parts.Length == 0 || !int.TryParse(parts[0], out var hours)) return null;
+        var minutes = parts.Length > 1 && int.TryParse(parts[1], out var m) ? m : 0;
+        return sign * new TimeSpan(hours, minutes, 0);
+    }
+
+    /// <summary>海康時區是 POSIX 寫法、符號相反：CST-8:00:00 代表 UTC+8。只取第一段（標準時間）偏移。</summary>
+    private static bool TryParseHikvisionOffset(string? text, out TimeSpan offset)
+    {
+        offset = TimeSpan.Zero;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        var s = text.Trim();
+        var signIndex = s.IndexOfAny(new[] { '+', '-' });
+        if (signIndex < 0) return false;
+
+        var east = s[signIndex] == '-'; // POSIX：負號在日界線以東，為正偏移
+        var rest = s[(signIndex + 1)..];
+        var i = 0;
+        while (i < rest.Length && char.IsDigit(rest[i])) i++;
+        if (i == 0 || !int.TryParse(rest[..i], out var hours) || hours > 14) return false;
+
+        var minutes = 0;
+        var seconds = 0;
+        if (i < rest.Length && rest[i] == ':')
+        {
+            var start = ++i;
+            while (i < rest.Length && char.IsDigit(rest[i])) i++;
+            if (start < i && int.TryParse(rest[start..i], out var m)) minutes = m;
+            if (minutes > 59) return false;
+
+            if (i < rest.Length && rest[i] == ':')
+            {
+                start = ++i;
+                while (i < rest.Length && char.IsDigit(rest[i])) i++;
+                if (start < i && int.TryParse(rest[start..i], out var sec)) seconds = sec;
+                if (seconds > 59) return false;
+            }
+        }
+
+        var magnitude = new TimeSpan(hours, minutes, seconds);
+        offset = east ? magnitude : -magnitude;
+        return true;
+    }
+
+    private static string ToHikvisionTimeZone(TimeSpan utcOffset)
+    {
+        var sign = utcOffset < TimeSpan.Zero ? "+" : "-";
+        var abs = utcOffset.Duration();
+        return $"CST{sign}{(int)abs.TotalHours}:{abs.Minutes:00}:{abs.Seconds:00}";
+    }
+
+    private static void SetChild(XElement parent, string name, string value)
+    {
+        var node = parent.Elements().FirstOrDefault(e => e.Name.LocalName == name);
+        if (node is null)
+        {
+            node = new XElement(parent.Name.Namespace + name);
+            parent.Add(node);
+        }
+
+        node.Value = value;
+    }
+
     // ── HTTP helpers ────────────────────────────────────────────────────
 
     private async Task<XDocument> GetDocumentAsync(string path, CancellationToken ct)
@@ -317,6 +466,9 @@ public sealed record CameraImageCapabilities(
     int BrightnessMin, int BrightnessMax,
     int ContrastMin, int ContrastMax,
     int SaturationMin, int SaturationMax);
+
+/// <summary>攝影機時間設定；LocalTime 是換算後的時刻（帶正確偏移），LocalTimeText 是攝影機原樣回報的字串。</summary>
+public sealed record CameraTimeInfo(string Mode, string LocalTimeText, string TimeZone, DateTimeOffset? LocalTime);
 
 public sealed record CameraDeviceInfo(
     string Name,

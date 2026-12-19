@@ -129,7 +129,7 @@ public partial class CameraView : UserControl
 
         // 先切到連線分頁讓使用者填資料，不要等連線逾時才切。
         await SwitchCameraAsync(profile, activate: false);
-        ControlTabs.SelectedIndex = 3;
+        ControlTabs.SelectedIndex = 4;
         NameBox.Focus();
         NameBox.SelectAll();
         if (IsVisible && DetachedOverlay.Visibility != Visibility.Visible)
@@ -368,6 +368,10 @@ public partial class CameraView : UserControl
         if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse<CameraImageKind>(tag, out var kind))
             _ = _vm.ApplyImageAsync(kind);
     }
+
+    private void SyncTime_Click(object sender, RoutedEventArgs e) => _ = _vm.SyncTimeAsync();
+
+    private void RefreshTime_Click(object sender, RoutedEventArgs e) => _ = _vm.RefreshTimeAsync();
 
     private void Detach_Click(object sender, RoutedEventArgs e)
     {

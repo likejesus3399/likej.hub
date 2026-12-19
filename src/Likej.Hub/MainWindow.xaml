@@ -134,16 +134,23 @@
                                        Foreground="{Binding BadgeBrush}" />
                         </Border>
                     </Grid>
-                    <Border Width="240"
-                            Height="240"
+                    <Border Width="316"
+                            Height="316"
                             Background="White"
                             CornerRadius="12"
-                            Padding="8"
+                            Padding="10"
                             Margin="0,12,0,0"
-                            HorizontalAlignment="Center">
+                            HorizontalAlignment="Center"
+                            UseLayoutRounding="True"
+                            SnapsToDevicePixels="True">
                         <Grid>
                             <Image Source="{Binding Image}"
-                                   Stretch="Uniform"
+                                   Width="296"
+                                   Height="296"
+                                   Stretch="Fill"
+                                   RenderOptions.EdgeMode="Aliased"
+                                   UseLayoutRounding="True"
+                                   SnapsToDevicePixels="True"
                                    Visibility="{Binding HasImage, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Text="{Binding Message}"
                                        Foreground="#334155"
@@ -1021,6 +1028,10 @@
                                         <ColumnDefinition Width="16" />
                                         <ColumnDefinition Width="1.35*" />
                                     </Grid.ColumnDefinitions>
+                                    <ScrollViewer Grid.Column="0"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  Padding="0,0,4,0">
                                     <StackPanel>
                                         <Border Style="{StaticResource Card}" Margin="0,0,0,16">
                                             <StackPanel>
@@ -1122,6 +1133,7 @@
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
+                                    </ScrollViewer>
                                     <Border Grid.Column="2" Style="{StaticResource Card}">
                                         <Grid>
                                             <Grid.RowDefinitions>

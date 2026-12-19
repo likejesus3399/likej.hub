@@ -139,6 +139,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   可寫的介面，這個按鈕不會出現。
 - Wi-Fi 掃碼連線：Wi-Fi 分頁左側「Wi-Fi 掃碼連線」卡片會為 2.4G／5G 各產生一張 `WIFI:` 格式 QR Code，
   手機相機或 Google Lens 掃描即可直接連線、不必手動輸入密碼；密碼更新後隨 30 秒刷新自動重畫。
+  Wi-Fi 分頁左側欄位可獨立捲動，QR Code 以向量模組整數倍放大繪製（296 DIP），較矮的視窗也能完整顯示並清楚掃描。
   QR Code 只在程式記憶體中產生，不落地成檔案也不寫入紀錄；D-Link 密碼由 HNAP 加密欄位解密後唯讀使用，
   OpenWrt 則讀取 uci `wireless` 的 key，停用或未設密碼的頻段會顯示提示而不產生無效 QR Code。
 - WPS 快速配對（D-Link DIR-822、OpenWrt AX3000T）：Wi-Fi 分頁的「WPS 快速配對」卡片可啟動按鈕配對（PBC）；確認警告後開啟進度視窗，顯示約 2 分鐘倒數與 2.4G／5G 狀態。DIR-822 以 HNAP `SetTriggerWPS`／`GetWPSStatus` 操作；OpenWrt 以 ubus 執行 `hostapd_cli` 的 `wps_pbc`／`wps_get_status`／`wps_cancel`（需要 `wpad-mbedtls`、`hostapd-utils` 與 UCI `wps_pushbutton`）。配對成功或逾時後會更新結果，WPS 只在配對期間開放，主 Wi-Fi 密碼不變；關閉進度視窗會停止輪詢，OpenWrt 會同時取消配對。

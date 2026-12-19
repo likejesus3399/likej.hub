@@ -84,7 +84,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 ## 運作方式
 
 - 透過路由器本機介面登入（D-Link 走 HNAP 的 HMAC-MD5 challenge、OpenWrt 走 ubus），不經過雲端。
-- 線上判斷：以 ICMP ping 與本機自身為準；Wi-Fi 關聯僅用來標示無線與訊號，不再單憑路由器殘留的關聯清單判定在線（D-Link 的 Wi-Fi 清單可能晚於實際斷線才更新）。連同 DHCP 租約的位址每次取樣都會重新探測，裝置重新連上後下一輪就會恢復上線。OpenWrt 只採計目前 LAN 網段內的 ARP 項目，舊網段或已拔除裝置的殘留項目不會誤判成在線。
+- 線上判斷：以 ICMP ping 與本機自身為準；Wi-Fi 關聯僅用來標示無線與訊號，不再單憑路由器殘留的關聯清單判定在線（D-Link 的 Wi-Fi 清單可能晚於實際斷線才更新）。連同 DHCP 租約的位址每次取樣都會重新探測，裝置重新連上後下一輪就會恢復上線。OpenWrt 除了 Wi-Fi 關聯清單，會由本機實際以 ARP／ICMP 探測其他候選位址，不單憑路由器的 ARP 快取（STALE 項目仍可能是已拔除的裝置），所以拔除或關機的裝置下一輪就會離線。
 - 裝置 IP：先看這台電腦的 ARP 表，查不到時用路由器的 DHCP 用戶端租約補齊；離線裝置沒有租約時
   仍可能顯示「IP ?」。路由器有時不提供 Wi-Fi 用戶端的 IP，這時就只能靠 ARP 或 DHCP 事件。
 - 裝置類型：只採用裝置自己回報的資訊（PTR 主機名、SSDP／mDNS 服務、ping TTL、常見服務埠），
@@ -99,6 +99,9 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   network 服務；不改寫帳密或任何設定，回來後自動重讀並比對外部 IP。
 - 重新啟動路由器：WAN 分頁提供重開機（需確認，中斷約 1～2 分鐘），回來後自動重讀並比對外部 IP；
   不改寫任何 WAN／Wi-Fi／防火牆設定。
+- 強制重連（OpenWrt Wi-Fi）：裝置詳細視窗可對單一台正在連線的 Wi-Fi 裝置送出 deauth，
+  讓它自行重新連線；只影響這一台、不會封鎖，有線裝置不支援。D-Link 韌體沒有單一用戶端的
+  deauth 控制介面，所以不顯示這張卡片（需要時只能由韌體頁面重啟整個 Wi-Fi）。
 - 流量：D-Link 讀 `GetInterfaceStatistics` 的 WAN／LAN／WLAN2.4G／WLAN5G 累計位元組，
   OpenWrt 讀 ubus 介面統計（主機累計量用 `nlbwmon`）；以兩次取樣的差值算出目前速率
   （單位一律 `/s`；第一次取樣或路由器重開後顯示 `--`）。

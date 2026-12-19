@@ -63,11 +63,11 @@ public partial class DeviceDetailWindow : Window, INotifyPropertyChanged
             ? !Row.Client.Wireless && Row.Client.LastWireless != true
             : Row.Client.LastWireless is false);
     /// <summary>
-    /// 強制重連：只對 Wi-Fi 裝置顯示。路由器用 hostapd deauth 把這台踢掉，
-    /// 它會在幾秒內自己重連並重新要 IP；有線裝置沒有對等做法。
+    /// 強制重連：只對路由器支援且正在連線的 Wi-Fi 裝置顯示。路由器用 hostapd deauth
+    /// 把這台踢掉，它會在幾秒內自己重連並重新要 IP；有線裝置沒有對等做法。
     /// </summary>
     public bool ShowReconnectAction =>
-        _vm is not null && !Row.ShowSelf &&
+        _vm is { CanReconnect: true } && !Row.ShowSelf &&
         Row.Client.Mac.Length >= 12 &&
         Row.Client.Online && Row.Client.Wireless;
 

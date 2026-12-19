@@ -42,4 +42,7 @@ public enum RouterFeature
 
     /// <summary>可以啟動 WPS 按鈕配對（PBC）。</summary>
     Wps = 1 << 20,
+
+    /// <summary>可以強制單一台 Wi-Fi 裝置斷線重連（hostapd deauth）。</summary>
+    Reconnect = 1 << 21,
 }

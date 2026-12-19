@@ -29,7 +29,7 @@ public sealed class OpenWrtProvider : IRouterProvider
         RouterFeature.MacFilters | RouterFeature.MacFilterWrite | RouterFeature.Restart |
         RouterFeature.WanRedial | RouterFeature.PortForwarding | RouterFeature.DhcpReservation |
         RouterFeature.ScheduledReboot | RouterFeature.WifiWrite | RouterFeature.LanWrite |
-        RouterFeature.Qos | RouterFeature.Pause | RouterFeature.Wps;
+        RouterFeature.Qos | RouterFeature.Pause | RouterFeature.Wps | RouterFeature.Reconnect;
 
     // ------------------------------------------------------------------ 讀取
 
@@ -95,11 +95,11 @@ public sealed class OpenWrtProvider : IRouterProvider
         if (wifi2g.Length > 0) traffic.Add(TrafficOf("WLAN2.4G", devices?[wifi2g] as JsonObject, wifi: true));
         if (wifi5g.Length > 0) traffic.Add(TrafficOf("WLAN5G", devices?[wifi5g] as JsonObject, wifi: true));
 
-        // vendor class 要在建清單前就讀：ARP 的 STALE 項目會讓「已離開 Wi-Fi 的手機」
-        // 看起來像有線，得靠它（Android 一定是無線）先判成離線。
+        // vendor class 趁 ubus 連線時先讀：建好清單後直接補裝置類型／OS，
+        // 不必再為了指紋額外連線。
         var vendors = await ReadDhcpVendorsAsync(ubus, ct);
         var clients = await BuildClientsAsync(
-            ubus, devices, hosts, leases, dhcp, wdev, lanIp, lanPrefix, config.Id, vendors, ct);
+            ubus, devices, hosts, leases, dhcp, wdev, config.Id, vendors, ct);
 
         // 裝置類型（手機／電腦／電視…）沿用既有的辨識快取：DHCP vendor class、主機名、
         // TTL、常見服務埠，依 MAC 快取，只有新裝置才會實際探測。
@@ -987,48 +987,6 @@ public sealed class OpenWrtProvider : IRouterProvider
     // ------------------------------------------------------------------ 裝置
 
     /// <summary>
-    /// 目前真正在 ARP 表裡（Flags 0x2）的 MAC。LuCI 的 getHostHints 會把 DHCP 租約
-    /// 也當成主機，手機關機後仍會回報；只有 ARP 的完整項目才代表裝置現在有回應。
-    /// 讀不到時回 null，呼叫端就退回 hints 的判斷（不要因此把所有裝置畫成離線）。
-    /// </summary>
-    private static async Task<HashSet<string>?> ReadArpAsync(
-        OpenWrtUbus ubus, string lanIp, int lanPrefix, CancellationToken ct)
-    {
-        try
-        {
-            // rpcd 的 file.read 對 /proc 一律拒絕（不是 ACL 問題），改用 exec：
-            // ACL 內有 "/bin/cat /proc/net/arp":["exec"] 的完整指令白名單。
-            var node = await ubus.CallAsync("file", "exec",
-                new Dictionary<string, object?>
-                {
-                    ["command"] = "/bin/cat",
-                    ["params"] = new[] { "/proc/net/arp" },
-                }, ct);
-            var text = Str(node?["stdout"]);
-            if (text.Length == 0) return null;
-
-            var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var line in text.Split('\n').Skip(1))
-            {
-                var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 4) continue;
-                if (!parts[2].Equals("0x2", StringComparison.OrdinalIgnoreCase)) continue;
-                // /proc/net/arp 的 Flags 0x2 只代表核心有這筆 ARP 快取（可能已是 STALE，
-                // 或像 192.168.0.1 這種舊網段殘留）；不是 AX3000T LAN 網段的位址不能算在線。
-                if (lanIp.Length > 0 && !InLanSubnet(parts[0], lanIp, lanPrefix)) continue;
-                var mac = NormalizeMac(parts[3]);
-                if (mac.Length == 0) continue;
-                present.Add(mac);
-            }
-            return present;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
     /// dnsmasq 記錄的 DHCP vendor class（option 60）。dnsmasq 在 ujail 裡執行，
     /// 只有 /var/run/dnsmasq 可寫，所以腳本把 TSV 寫在那裡：
     /// MAC<TAB>IP<TAB>主機名<TAB>vendor<TAB>option55。
@@ -1094,17 +1052,12 @@ public sealed class OpenWrtProvider : IRouterProvider
         JsonObject? leases,
         JsonObject dhcp,
         JsonObject? wdev,
-        string lanIp,
-        int lanPrefix,
         string routerId,
         IReadOnlyDictionary<string, DhcpFingerprint> vendors,
         CancellationToken ct)
     {
         var seeds = new Dictionary<string, ClientSeed>(StringComparer.OrdinalIgnoreCase);
         var ownMacs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // getHostHints 會把 DHCP 租約也當成主機（手機關機後還在），
-        // 真正「現在在線」要看 ARP 表：Flags 0x2 才是有回應的位址。
-        var arp = await ReadArpAsync(ubus, lanIp, lanPrefix, ct);
         if (devices is not null)
         {
             foreach (var pair in devices)
@@ -1145,13 +1098,9 @@ public sealed class OpenWrtProvider : IRouterProvider
                 var ip = (hint?["ipaddrs"] as JsonArray)?
                     .Select(n => Str(n)).FirstOrDefault(s => s.Length > 0) ?? "";
                 if (ip.Length == 0) continue; // 沒有 IP 的多半是路由器自己的介面
-                // LuCI hints 會把舊 ARP 殘留（例如已拔除 D-Link 的 192.168.0.1）列進來；
-                // 不在目前 LAN 網段的位址不該變成一台不存在的裝置。
-                if (lanIp.Length > 0 && !InLanSubnet(ip, lanIp, lanPrefix)) continue;
                 var seed = Seed(mac);
                 if (string.IsNullOrWhiteSpace(seed.Name)) seed.Name = CleanName(Str(hint?["name"]));
                 if (string.IsNullOrWhiteSpace(seed.Ip)) seed.Ip = ip;
-                seed.Online = arp is null || arp.Contains(mac); // hints 含租約，要用 ARP 表過濾
 
             }
         }
@@ -1163,8 +1112,6 @@ public sealed class OpenWrtProvider : IRouterProvider
                 var mac = NormalizeMac(Str(row["macaddr"]));
                 if (mac.Length == 0) continue;
                 var leaseIp = Str(row["ipaddr"]);
-                if (lanIp.Length > 0 && leaseIp.Length > 0 &&
-                    !InLanSubnet(leaseIp, lanIp, lanPrefix)) continue;
                 var seed = Seed(mac);
                 seed.Ip = leaseIp;
                 // 租約只代表「這個位址配給過」，不代表裝置現在還在線：
@@ -1213,17 +1160,21 @@ public sealed class OpenWrtProvider : IRouterProvider
             }
         }
 
-        // ARP 的 STALE 項目仍保留 Flags 0x2：手機被踢出 Wi-Fi 或休眠後，ARP 還沒過期，
-        // 就會被判成「在線但不無線」→ 畫面顯示綠色「有線」。真正有線的電腦從不出現在
-        // assoclist，所以「曾經連過 Wi-Fi」或「vendor class 是 Android」的裝置只要不在
-        // 關聯清單裡，就當成離線；它自己連回來時下一次刷新就會恢復。
-        foreach (var seed in seeds.Values)
+        // 非 Wi-Fi 關聯的裝置不能只憑路由器 ARP 快取判在線：Linux 的 ARP 項目即使
+        // 已 STALE（例如拔掉後殘留的舊網段位址）仍會保留 Flags 0x2。改由本機實際
+        // 探測候選 IP，會回應 ARP／ICMP 的才標成在線，拔除或關機的下一輪就離線。
+        var probeTargets = seeds.Values
+            .Where(seed => !seed.Online && !seed.Wireless && seed.Ip.Length > 0)
+            .Select(seed => (seed.Mac, seed.Ip))
+            .ToList();
+        if (probeTargets.Count > 0)
         {
-            if (!seed.Online || seed.Wireless) continue;
-            var vendor = vendors.GetValueOrDefault(seed.Mac)?.Vendor ?? "";
-            if (DeviceHistory.Of(seed.Mac, routerId)?.EverWireless == true ||
-                vendor.Contains("android", StringComparison.OrdinalIgnoreCase))
-                seed.Online = false;
+            var reachable = await LanReachability.FindReachableMacsAsync(probeTargets, 800, ct);
+            foreach (var seed in seeds.Values)
+            {
+                if (!seed.Online && !seed.Wireless && reachable.Contains(seed.Mac))
+                    seed.Online = true;
+            }
         }
 
         // 無線裝置用 iw 的即時計數器；有線裝置退回 nlbwmon 的統計。
@@ -1270,7 +1221,7 @@ public sealed class OpenWrtProvider : IRouterProvider
             .ToList();
 
         // 上／離線歷史另外記（路由器不提供），離線時用來顯示上次 Wi-Fi／有線與時間。
-        // 這裡只記錄、不改變 Online 的判定；Online 只採 ARP 表與 Wi-Fi 關聯清單。
+        // Online 的判定在上方已完成（Wi-Fi 關聯清單＋本機探測），這裡只記錄。
         DeviceHistory.Observe(
             clients.ToDictionary(c => c.Mac.ToLowerInvariant(), c => c.Online),
             clients
@@ -2909,22 +2860,6 @@ public sealed class OpenWrtProvider : IRouterProvider
             return prefix is > 0 and <= 32 ? prefix : 24;
         }
         return 24;
-    }
-
-    private static bool InLanSubnet(string ip, string lanIp, int prefix)
-    {
-        var cleanLan = lanIp.Split('/')[0].Trim();
-        if (!IPAddress.TryParse(ip, out var addr) || !IPAddress.TryParse(cleanLan, out var lan))
-            return false;
-        if (addr.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
-            lan.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
-            return false;
-        var mask = IPAddress.Parse(MaskFromPrefix(prefix is >= 1 and <= 32 ? prefix : 24)).GetAddressBytes();
-        var a = addr.GetAddressBytes();
-        var b = lan.GetAddressBytes();
-        for (var i = 0; i < 4; i++)
-            if ((a[i] & mask[i]) != (b[i] & mask[i])) return false;
-        return true;
     }
 
     private static string MaskFromPrefix(int prefix)

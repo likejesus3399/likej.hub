@@ -346,6 +346,9 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     /// <summary>WPS 按鈕配對（PBC）。</summary>
     public bool CanManageWps => _provider.Features.HasFlag(RouterFeature.Wps);
 
+    /// <summary>強制單一台 Wi-Fi 裝置斷線重連（OpenWrt hostapd deauth）。</summary>
+    public bool CanReconnect => _provider.Features.HasFlag(RouterFeature.Reconnect);
+
     public async Task<(IWpsPairingSession? Session, string? Error)> StartWpsPbcAsync()
     {
         if (!CanManageWps) return (null, "這台路由器不支援 WPS 快速配對。");
@@ -857,6 +860,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanManageQos));
             OnPropertyChanged(nameof(CanManagePause));
             OnPropertyChanged(nameof(CanManageWps));
+            OnPropertyChanged(nameof(CanReconnect));
         }
         UpdateSubtitle();
     }

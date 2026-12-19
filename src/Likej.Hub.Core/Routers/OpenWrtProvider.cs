@@ -62,6 +62,7 @@ public sealed class OpenWrtProvider : IRouterProvider
         var lan = FindInterface(interfaces, "lan");
         var wan = FindInterface(interfaces, "wan");
         var lanIp = FirstAddress(lan);
+        var lanPrefix = PrefixOf(lan);
         var wanUp = Bool(wan?["up"]);
         var wanIp = FirstAddress(wan);
         var radios = BuildRadios(wdev, out var wifi2g, out var wifi5g);
@@ -98,7 +99,7 @@ public sealed class OpenWrtProvider : IRouterProvider
         // 看起來像有線，得靠它（Android 一定是無線）先判成離線。
         var vendors = await ReadDhcpVendorsAsync(ubus, ct);
         var clients = await BuildClientsAsync(
-            ubus, devices, hosts, leases, dhcp, wdev, config.Id, vendors, ct);
+            ubus, devices, hosts, leases, dhcp, wdev, lanIp, lanPrefix, config.Id, vendors, ct);
 
         // 裝置類型（手機／電腦／電視…）沿用既有的辨識快取：DHCP vendor class、主機名、
         // TTL、常見服務埠，依 MAC 快取，只有新裝置才會實際探測。
@@ -990,7 +991,8 @@ public sealed class OpenWrtProvider : IRouterProvider
     /// 也當成主機，手機關機後仍會回報；只有 ARP 的完整項目才代表裝置現在有回應。
     /// 讀不到時回 null，呼叫端就退回 hints 的判斷（不要因此把所有裝置畫成離線）。
     /// </summary>
-    private static async Task<HashSet<string>?> ReadArpAsync(OpenWrtUbus ubus, CancellationToken ct)
+    private static async Task<HashSet<string>?> ReadArpAsync(
+        OpenWrtUbus ubus, string lanIp, int lanPrefix, CancellationToken ct)
     {
         try
         {
@@ -1011,6 +1013,9 @@ public sealed class OpenWrtProvider : IRouterProvider
                 var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length < 4) continue;
                 if (!parts[2].Equals("0x2", StringComparison.OrdinalIgnoreCase)) continue;
+                // /proc/net/arp 的 Flags 0x2 只代表核心有這筆 ARP 快取（可能已是 STALE，
+                // 或像 192.168.0.1 這種舊網段殘留）；不是 AX3000T LAN 網段的位址不能算在線。
+                if (lanIp.Length > 0 && !InLanSubnet(parts[0], lanIp, lanPrefix)) continue;
                 var mac = NormalizeMac(parts[3]);
                 if (mac.Length == 0) continue;
                 present.Add(mac);
@@ -1089,6 +1094,8 @@ public sealed class OpenWrtProvider : IRouterProvider
         JsonObject? leases,
         JsonObject dhcp,
         JsonObject? wdev,
+        string lanIp,
+        int lanPrefix,
         string routerId,
         IReadOnlyDictionary<string, DhcpFingerprint> vendors,
         CancellationToken ct)
@@ -1097,7 +1104,7 @@ public sealed class OpenWrtProvider : IRouterProvider
         var ownMacs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // getHostHints 會把 DHCP 租約也當成主機（手機關機後還在），
         // 真正「現在在線」要看 ARP 表：Flags 0x2 才是有回應的位址。
-        var arp = await ReadArpAsync(ubus, ct);
+        var arp = await ReadArpAsync(ubus, lanIp, lanPrefix, ct);
         if (devices is not null)
         {
             foreach (var pair in devices)
@@ -1138,6 +1145,9 @@ public sealed class OpenWrtProvider : IRouterProvider
                 var ip = (hint?["ipaddrs"] as JsonArray)?
                     .Select(n => Str(n)).FirstOrDefault(s => s.Length > 0) ?? "";
                 if (ip.Length == 0) continue; // 沒有 IP 的多半是路由器自己的介面
+                // LuCI hints 會把舊 ARP 殘留（例如已拔除 D-Link 的 192.168.0.1）列進來；
+                // 不在目前 LAN 網段的位址不該變成一台不存在的裝置。
+                if (lanIp.Length > 0 && !InLanSubnet(ip, lanIp, lanPrefix)) continue;
                 var seed = Seed(mac);
                 if (string.IsNullOrWhiteSpace(seed.Name)) seed.Name = CleanName(Str(hint?["name"]));
                 if (string.IsNullOrWhiteSpace(seed.Ip)) seed.Ip = ip;
@@ -1152,8 +1162,11 @@ public sealed class OpenWrtProvider : IRouterProvider
             {
                 var mac = NormalizeMac(Str(row["macaddr"]));
                 if (mac.Length == 0) continue;
+                var leaseIp = Str(row["ipaddr"]);
+                if (lanIp.Length > 0 && leaseIp.Length > 0 &&
+                    !InLanSubnet(leaseIp, lanIp, lanPrefix)) continue;
                 var seed = Seed(mac);
-                seed.Ip = Str(row["ipaddr"]);
+                seed.Ip = leaseIp;
                 // 租約只代表「這個位址配給過」，不代表裝置現在還在線：
                 // 手機關機後租約仍會留 12 小時，標成上線會讓整份清單永遠全綠。
                 if (string.IsNullOrWhiteSpace(seed.Name)) seed.Name = CleanName(Str(row["hostname"]));
@@ -2896,6 +2909,22 @@ public sealed class OpenWrtProvider : IRouterProvider
             return prefix is > 0 and <= 32 ? prefix : 24;
         }
         return 24;
+    }
+
+    private static bool InLanSubnet(string ip, string lanIp, int prefix)
+    {
+        var cleanLan = lanIp.Split('/')[0].Trim();
+        if (!IPAddress.TryParse(ip, out var addr) || !IPAddress.TryParse(cleanLan, out var lan))
+            return false;
+        if (addr.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
+            lan.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            return false;
+        var mask = IPAddress.Parse(MaskFromPrefix(prefix is >= 1 and <= 32 ? prefix : 24)).GetAddressBytes();
+        var a = addr.GetAddressBytes();
+        var b = lan.GetAddressBytes();
+        for (var i = 0; i < 4; i++)
+            if ((a[i] & mask[i]) != (b[i] & mask[i])) return false;
+        return true;
     }
 
     private static string MaskFromPrefix(int prefix)

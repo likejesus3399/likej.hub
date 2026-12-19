@@ -48,7 +48,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --action
 
 ```powershell
 dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --ports
-dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --addport TCP 34567 80 192.168.1.180 TEST
+dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --addport TCP 34567 34567 192.168.1.180 TEST
 dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --delport TCP 34567
 ```
 
@@ -84,7 +84,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 ## 運作方式
 
 - 透過路由器本機介面登入（D-Link 走 HNAP 的 HMAC-MD5 challenge、OpenWrt 走 ubus），不經過雲端。
-- 線上判斷：以 ICMP ping 與本機自身為準；Wi-Fi 關聯僅用來標示無線與訊號，不再單憑路由器殘留的關聯清單判定在線（D-Link 的 Wi-Fi 清單可能晚於實際斷線才更新）。連同 DHCP 租約的位址每次取樣都會重新探測，裝置重新連上後下一輪就會恢復上線。
+- 線上判斷：以 ICMP ping 與本機自身為準；Wi-Fi 關聯僅用來標示無線與訊號，不再單憑路由器殘留的關聯清單判定在線（D-Link 的 Wi-Fi 清單可能晚於實際斷線才更新）。連同 DHCP 租約的位址每次取樣都會重新探測，裝置重新連上後下一輪就會恢復上線。OpenWrt 只採計目前 LAN 網段內的 ARP 項目，舊網段或已拔除裝置的殘留項目不會誤判成在線。
 - 裝置 IP：先看這台電腦的 ARP 表，查不到時用路由器的 DHCP 用戶端租約補齊；離線裝置沒有租約時
   仍可能顯示「IP ?」。路由器有時不提供 Wi-Fi 用戶端的 IP，這時就只能靠 ARP 或 DHCP 事件。
 - 裝置類型：只採用裝置自己回報的資訊（PTR 主機名、SSDP／mDNS 服務、ping TTL、常見服務埠），
@@ -123,9 +123,9 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   正在執行本程式的電腦也不會被封鎖。
 - 限時暫停上網：裝置詳細視窗可快速暫停 10／30／60／120 分鐘，或設定每日／平日／週末／單一星期的開始與結束時間（支援跨午夜），也能取消。D-Link DIR-822 走 LikeJ 韌體 `/likej/api.php` 的 `block`／`schedule`：快速暫停用 `LIKEJ_BLOCK` iptables 規則只封鎖轉發（LAN 與管理頁仍可用，最長 7 天，時間到自動解除）；每週排程存在路由器上，依路由器本地時間套用。OpenWrt 則寫入 uci `firewall` 規則加上 cron 自動清除。
 - 埠轉發：分頁讀寫路由器的轉發清單，每筆是「外部埠 → 內網 IP:內部埠」。D-Link 走
-  `Get/SetVirtualServerSettings`（整份讀出、修改、寫回，最多 24 筆；不用
-  `Add/DeletePortMapping`，那組動作不會寫完整 NAT 設定），OpenWrt 則寫 uci firewall 的
-  redirect。兩邊寫前都備份、寫完重讀比對，不一致就還原（D-Link 備份到
+  `Get/SetPortForwardingSettings`（與 Likej 韌體網頁同一份清單，整份讀出、修改、寫回，最多
+  24 筆；韌體把同協定的多個埠放在同一欄，讀取時會展開成一行一個埠），OpenWrt 則寫 uci
+  firewall 的 redirect。兩邊寫前都備份、寫完重讀比對，不一致就還原（D-Link 備份到
   `portforward_backup.json`）。
 - 固定 IP：裝置詳細資料裡可以把裝置固定到指定 IP。D-Link 沒有專門的保留動作，實際是寫入
   `GetClientInfo`／`SetClientInfo` 的 `ReserveIP`，只會動到那一筆（最多 24 筆）；
@@ -218,8 +218,9 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 - 網路紀錄只看得到路由器主動送出的 syslog：被防火牆／MAC 過濾擋下的封包，以及 DHCP、Wi-Fi 關聯、
   PPPoE 等事件。正常允許的連線（去過哪些網站）不會出現在紀錄裡。路由器的 syslog 要指向這台電腦
   （UDP 514），而且程式必須在執行中；程式關閉期間的事件不會補送。
-- 埠轉發每筆只對應一個埠（不做埠段），協定是 TCP／UDP／兩者；轉發出去等於對外開放，
-  請只開真正需要的埠並確認裝置本身的密碼強度。D-Link 韌體最多 24 筆。
+- 埠轉發每筆只對應一個埠（不做埠段），協定是 TCP／UDP／兩者；D-Link 韌體的轉發頁沒有
+  獨立內部埠欄位，外部埠必須與內部埠相同，最多 24 筆；轉發出去等於對外開放，請只開真正
+  需要的埠並確認裝置本身的密碼強度。
 
 ## 支援其他路由器
 

@@ -18,13 +18,15 @@ public sealed record PortRule(
     int ProtocolNumber = 0);
 
 /// <summary>
-/// 路由器埠轉發（虛擬伺服器）。DIR-822 的 SetVirtualServerSettings 是「整份清單覆寫」，
-/// 所以每次都先讀回現有規則、修改、再整份寫回去；寫入前備份，寫完重讀比對，
+/// 路由器埠轉發。DIR-822 讀寫 HNAP 的 Get/SetPortForwardingSettings（Likej 韌體
+/// `/likej` 頁面使用的同一份清單；一次送出完整清單，舊的 VirtualServer 清單不互通）。
+/// 這個介面只能外部埠對應相同內部埠，韌體最多 24 筆。寫入前備份、寫完重讀比對，
 /// 不一致就還原，不會留下半套設定。
 /// </summary>
 public static class PortForwardAdmin
 {
     public const int MaxEntries = 24;
+    public const string DefaultSchedule = "ALWAYS";
 
     private static readonly Regex IpPattern = new(
         @"^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$",
@@ -43,23 +45,22 @@ public static class PortForwardAdmin
     internal static async Task<IReadOnlyList<PortRule>> ReadAsync(
         string baseUrl, DlinkHnap.Session session, CancellationToken ct)
     {
-        var xml = await DlinkHnap.CallAsync(baseUrl, session, "GetVirtualServerSettings", "", ct);
+        var xml = await DlinkHnap.CallAsync(baseUrl, session, "GetPortForwardingSettings", "", ct);
         var rules = new List<PortRule>();
 
-        foreach (var block in DlinkHnap.Blocks(xml, "VirtualServerInfo"))
+        foreach (var block in DlinkHnap.Blocks(xml, "PortForwardingInfo"))
         {
-            var protocol = Tag(block, "ProtocolType");
-            if (protocol.Length == 0) protocol = "TCP";
+            var enabled = string.Equals(Tag(block, "Enabled"), "true", StringComparison.OrdinalIgnoreCase);
+            var description = Tag(block, "PortForwardingDescription");
+            var localIp = Tag(block, "LocalIPAddress");
+            var schedule = Tag(block, "ScheduleName");
 
-            rules.Add(new PortRule(
-                string.Equals(Tag(block, "Enabled"), "true", StringComparison.OrdinalIgnoreCase),
-                Tag(block, "VirtualServerDescription"),
-                Normalize(protocol),
-                Tag(block, "LocalIPAddress"),
-                Port(Tag(block, "ExternalPort")),
-                Port(Tag(block, "InternalPort")),
-                Tag(block, "ScheduleName"),
-                Port(Tag(block, "ProtocolNumber"))));
+            // 韌體用 TCPPorts/UDPPorts 字串存埠（可含逗號或 a-b 範圍），畫面一列只顯示
+            // 一個埠，所以拆成一列一個埠；協定分開列讓刪除時只移除指定的那個埠。
+            foreach (var port in ParsePorts(Tag(block, "TCPPorts")))
+                rules.Add(new PortRule(enabled, description, "TCP", localIp, port, port, schedule));
+            foreach (var port in ParsePorts(Tag(block, "UDPPorts")))
+                rules.Add(new PortRule(enabled, description, "UDP", localIp, port, port, schedule));
         }
 
         return rules;
@@ -77,6 +78,8 @@ public static class PortForwardAdmin
     {
         var error = Validate(description, protocol, externalPort, internalPort, localIp);
         if (error is not null) return error;
+        if (externalPort != internalPort)
+            return "D-Link 的埠轉發只能把外部埠轉到相同的內部埠，請把內外埠填成相同數字。";
 
         var session = await DlinkHnap.LoginAsync(config.Url, config.User, config.Password, ct);
         var before = await ReadAsync(config.Url, session, ct);
@@ -84,18 +87,16 @@ public static class PortForwardAdmin
         if (before.Count >= MaxEntries)
             return "路由器最多隻能設定 " + MaxEntries + " 筆轉發規則（目前已滿）。";
 
-        var wanted = protocol.Trim();
+        var wanted = Normalize(protocol);
         var clash = before.FirstOrDefault(r =>
-            r.ExternalPort == externalPort &&
-            (r.Protocol.Equals(wanted, StringComparison.OrdinalIgnoreCase) ||
-             r.Protocol.Equals("Both", StringComparison.OrdinalIgnoreCase) ||
-             wanted.Equals("Both", StringComparison.OrdinalIgnoreCase)));
+            r.ExternalPort == externalPort && ProtocolOverlap(r.Protocol, wanted));
 
         if (clash is not null)
             return "外部埠 " + externalPort + " 已經被「" + Label(clash) + "」使用。";
 
         var list = before.ToList();
-        list.Add(new PortRule(true, description.Trim(), wanted, localIp.Trim(), externalPort, internalPort));
+        list.Add(new PortRule(true, description.Trim(), wanted, localIp.Trim(),
+            externalPort, externalPort, DefaultSchedule));
 
         return await CommitAsync(config, session, before, list, ct);
     }
@@ -107,7 +108,7 @@ public static class PortForwardAdmin
         var session = await DlinkHnap.LoginAsync(config.Url, config.User, config.Password, ct);
         var before = await ReadAsync(config.Url, session, ct);
 
-        var list = before.Where(r => !Same(r, rule)).ToList();
+        var list = before.Where(r => !Matches(r, rule)).ToList();
         if (list.Count == before.Count)
             return "路由器上已經沒有這筆規則，請按重新整理。";
 
@@ -157,28 +158,36 @@ public static class PortForwardAdmin
         IReadOnlyList<PortRule> rules,
         CancellationToken ct)
     {
-        var inner = new StringBuilder("<VirtualServerList>");
+        var inner = new StringBuilder("<PortForwardingList>");
 
         foreach (var rule in rules)
         {
-            inner.Append("<VirtualServerInfo>");
+            var protocol = Normalize(rule.Protocol);
+            var tcp = protocol is "TCP" or "Both";
+            var udp = protocol is "UDP" or "Both";
+
+            inner.Append("<PortForwardingInfo>");
             inner.Append("<Enabled>").Append(rule.Enabled ? "true" : "false").Append("</Enabled>");
-            inner.Append("<VirtualServerDescription>")
+            inner.Append("<PortForwardingDescription>")
                 .Append(SecurityElement.Escape(rule.Description))
-                .Append("</VirtualServerDescription>");
-            inner.Append("<ExternalPort>").Append(rule.ExternalPort).Append("</ExternalPort>");
-            inner.Append("<InternalPort>").Append(rule.InternalPort).Append("</InternalPort>");
-            inner.Append("<ProtocolType>").Append(rule.Protocol).Append("</ProtocolType>");
-            inner.Append("<ProtocolNumber>").Append(rule.ProtocolNumber).Append("</ProtocolNumber>");
-            inner.Append("<LocalIPAddress>").Append(rule.LocalIp).Append("</LocalIPAddress>");
+                .Append("</PortForwardingDescription>");
+            inner.Append("<TCPPorts>")
+                .Append(tcp ? rule.ExternalPort.ToString() : "")
+                .Append("</TCPPorts>");
+            inner.Append("<UDPPorts>")
+                .Append(udp ? rule.ExternalPort.ToString() : "")
+                .Append("</UDPPorts>");
+            inner.Append("<LocalIPAddress>")
+                .Append(SecurityElement.Escape(rule.LocalIp))
+                .Append("</LocalIPAddress>");
             inner.Append("<ScheduleName>")
-                .Append(SecurityElement.Escape(rule.Schedule))
+                .Append(SecurityElement.Escape(string.IsNullOrWhiteSpace(rule.Schedule) ? DefaultSchedule : rule.Schedule))
                 .Append("</ScheduleName>");
-            inner.Append("</VirtualServerInfo>");
+            inner.Append("</PortForwardingInfo>");
         }
 
-        inner.Append("</VirtualServerList>");
-        return DlinkHnap.CallAsync(baseUrl, session, "SetVirtualServerSettings", inner.ToString(), ct);
+        inner.Append("</PortForwardingList>");
+        return DlinkHnap.CallAsync(baseUrl, session, "SetPortForwardingSettings", inner.ToString(), ct);
     }
 
     private static string? Validate(
@@ -207,26 +216,81 @@ public static class PortForwardAdmin
         return text;
     }
 
+    private static IEnumerable<int> ParsePorts(string text)
+    {
+        var seen = new HashSet<int>();
+        foreach (var raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var dash = raw.IndexOf('-');
+            int start, end;
+            if (dash < 0)
+            {
+                if (!int.TryParse(raw, out start) || start is < 1 or > 65535) continue;
+                end = start;
+            }
+            else
+            {
+                if (!int.TryParse(raw[..dash].Trim(), out start) ||
+                    !int.TryParse(raw[(dash + 1)..].Trim(), out end) ||
+                    start is < 1 or > 65535 || end is < 1 or > 65535 || start > end) continue;
+            }
+            // 避免異常的超大範圍一次展開成幾萬列；正常規則只有幾個埠。
+            if (end - start > 1024) end = start + 1024;
+            for (var p = start; p <= end; p++)
+                if (seen.Add(p)) yield return p;
+        }
+    }
+
+    private static bool ProtocolOverlap(string left, string right)
+    {
+        var a = Normalize(left);
+        var b = Normalize(right);
+        return a.Equals(b, StringComparison.OrdinalIgnoreCase) || a.Equals("Both", StringComparison.OrdinalIgnoreCase) ||
+               b.Equals("Both", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string Tag(string xml, string name) => DlinkHnap.Tag(xml, name) ?? "";
 
-    private static int Port(string text) => int.TryParse(text, out var value) ? value : 0;
+    private static bool Matches(PortRule row, PortRule target) =>
+        row.ExternalPort == target.ExternalPort &&
+        row.InternalPort == target.InternalPort &&
+        string.Equals(row.LocalIp, target.LocalIp, StringComparison.OrdinalIgnoreCase) &&
+        ProtocolOverlap(row.Protocol, target.Protocol);
 
-    private static bool Same(PortRule a, PortRule b) =>
-        a.ExternalPort == b.ExternalPort &&
-        a.InternalPort == b.InternalPort &&
-        string.Equals(a.LocalIp, b.LocalIp, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(a.Protocol, b.Protocol, StringComparison.OrdinalIgnoreCase);
+    private static IEnumerable<PortRule> Expand(IEnumerable<PortRule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            var protocol = Normalize(rule.Protocol);
+            if (protocol == "Both")
+            {
+                yield return rule with { Protocol = "TCP" };
+                yield return rule with { Protocol = "UDP" };
+            }
+            else
+            {
+                yield return rule with { Protocol = protocol };
+            }
+        }
+    }
+
+    private static string Key(PortRule rule) =>
+        string.Join("|",
+            rule.Enabled ? "1" : "0",
+            rule.Description,
+            Normalize(rule.Protocol),
+            rule.LocalIp.ToLowerInvariant(),
+            rule.ExternalPort,
+            rule.InternalPort,
+            rule.Schedule);
 
     private static bool Same(IReadOnlyList<PortRule> left, IReadOnlyList<PortRule> right)
     {
-        if (left.Count != right.Count) return false;
-        for (var i = 0; i < left.Count; i++)
-        {
-            if (left[i].Enabled != right[i].Enabled) return false;
-            if (left[i].Description != right[i].Description) return false;
-            if (!Same(left[i], right[i])) return false;
-            if (left[i].Schedule != right[i].Schedule) return false;
-        }
+        var a = Expand(left).Select(Key).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var b = Expand(right).Select(Key).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (!string.Equals(a[i], b[i], StringComparison.Ordinal)) return false;
         return true;
     }
 

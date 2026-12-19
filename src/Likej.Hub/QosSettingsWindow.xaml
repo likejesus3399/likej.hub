@@ -65,7 +65,7 @@
                     <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,14,0,0">
                         <StackPanel>
                             <TextBlock Text="線路總頻寬" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,4" />
-                            <TextBlock Text="填比實際線路略低的值（例如 100/40 的線路填 95/38），整形才能有效控制延遲。"
+                            <TextBlock Text="填比實際線路略低的值（例如 100/40 的線路填 95/38），整形才能有效控制延遲。單位 Mbps，可填小數（1 MB/s ≈ 8 Mbps、1 Mbps ≈ 125 KB/s）。"
                                        Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14" />
 
                             <Grid>

@@ -2355,6 +2355,25 @@ public sealed class OpenWrtProvider : IRouterProvider
             var root = await TryUciGetAsync(ubus, QosConfig, ct);
             var section = QosSection(root, mac);
 
+            // 個別裝置限速／優先權都依附在流量整形的 HTB 根節點下；全域沒開或對應方向
+            // 總頻寬是 0 時，腳本會直接不整形，不能讓畫面回報成功卻完全沒效果。
+            if (limit.Limited || limit.Priority < 3)
+            {
+                var settings = QosSection(root, null);
+                var qosOn = settings is not null && Bool(settings["enabled"]);
+                var qosUp = settings is null ? 0 : Int(settings["wan_up"]);
+                var qosDown = settings is null ? 0 : Int(settings["wan_down"]);
+
+                if (!qosOn)
+                    return "個別限速與優先權需要先到「網路品質」啟用流量整形並設定線路總頻寬，否則不會生效。";
+                if (limit.DownloadKbps > 0 && qosDown <= 0)
+                    return "線路總下載頻寬是 0，請先到「網路品質」填寫下載總頻寬（Mbps），個別下載限速才會生效。";
+                if (limit.UploadKbps > 0 && qosUp <= 0)
+                    return "線路總上傳頻寬是 0，請先到「網路品質」填寫上傳總頻寬（Mbps），個別上傳限速才會生效。";
+                if (!limit.Limited && qosUp <= 0 && qosDown <= 0)
+                    return "優先權需要線路總頻寬才能生效，請先到「網路品質」設定上傳或下載總頻寬。";
+            }
+
             // 沒有上限、優先權又是最低的預設值，等於不需要這筆設定。
             if (!limit.Limited && limit.Priority >= 3)
             {

@@ -358,7 +358,7 @@
                             Visibility="{Binding ShowLimitAction, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
                             <TextBlock Text="速度限制與優先權" Style="{StaticResource SectionTitle}" />
-                            <TextBlock Text="限制這台裝置的下載／上傳速度，並指定封包優先權。優先權較高的裝置在網路壅塞時會先被處理。留 0 表示不限速。"
+                            <TextBlock Text="限制這台裝置的下載／上傳速度，並指定封包優先權。優先權較高的裝置在網路壅塞時會先被處理。單位 Mbps，可填小數（1 MB/s ≈ 8 Mbps、1 Mbps ≈ 125 KB/s），留 0 表示不限速；需要先在「網路品質」啟用流量整形並設定線路總頻寬，這裡的設定才會生效。"
                                        Style="{StaticResource MutedText}"
                                        TextWrapping="Wrap"
                                        Margin="0,6,0,0" />

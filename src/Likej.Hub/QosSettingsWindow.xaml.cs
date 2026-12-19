@@ -62,8 +62,8 @@ public partial class QosSettingsWindow : Window
             var limits = await _vm.LoadDeviceLimitsAsync();
             var limited = limits.Count(l => l.Limited);
             LimitHint.Text = limited == 0
-                ? "目前沒有裝置設定個別限速。可以在裝置詳細資料裡設定。"
-                : "目前有 " + limited + " 台裝置設定個別限速（優先於這裡的分類）。";
+                ? "目前沒有裝置設定個別限速。個別裝置限速與優先權要在啟用上方流量整形並設定線路總頻寬後才會生效。"
+                : "目前有 " + limited + " 台裝置設定個別限速（優先於這裡的分類；需啟用流量整形與線路總頻寬才會生效）。";
             UpdateEnabled();
             ApplyButton.IsEnabled = true;
             SetStatus("", UiTheme.TextDim);

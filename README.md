@@ -154,8 +154,9 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   XMLDB `/device/likej_qos`，由 `/likej/qosd.sh` 常駐重新套用、`qosapply.sh` 以
   iptables mangle CLASSIFY + tc HTB（LAN 各埠下載、WAN 上傳）實作；停用時清除規則。
 - 網路品質 QoS（OpenWrt）：可設定線路總上／下載頻寬與 Wi-Fi／有線優先權，個別裝置也能
-  指定優先權。設定存在 uci `likej_qos`，實際整形由程式自動安裝的 `/etc/likej-qos.sh`
-  負責；需要 `tc-full`、`kmod-sched-core`、`kmod-ifb`，ACL 也要允許寫入 `/etc`。
+  設定限速與優先權；這些設定要先把全域流量整形開啟並填好線路總頻寬才會生效，未開啟時
+  個別限速會直接提示而不會假成功。設定存在 uci `likej_qos`，實際整形由程式自動安裝的
+  `/etc/likej-qos.sh` 負責；介面單位為 Mbps（1 MB/s ≈ 8 Mbps、1 Mbps ≈ 125 KB/s），可填小數；需要 `tc-full`、`kmod-sched-core`、`kmod-ifb`，ACL 也要允許寫入 `/etc`。
 - 上次資訊：裝置離線後仍會顯示上次的 IP、上次上線與上次離線時間。最後 IP 會寫進
   `device_history.json`，所以路由器把離線裝置的租約清掉之後，還是看得出它原本用哪個位址。
 - 多台路由器：左側「路由器」清單可以切換、新增與移除。每台都有自己的連線設定、輪詢、

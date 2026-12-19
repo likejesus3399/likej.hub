@@ -146,7 +146,8 @@ public static class RouterData
         }
         else
         {
-            var targets = KnownIp.Values.Distinct(StringComparer.OrdinalIgnoreCase)
+            var targets = KnownIp.Values.Concat(leaseIp.Values)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(ip => ip != lanIp && ip != selfIp)
                 .ToList();
             alive = targets.Count == 0
@@ -156,7 +157,6 @@ public static class RouterData
         if (selfIp.Length > 0) alive[selfIp] = 128;
 
         var arp = ReadArpTable();
-        var arpKnown = arp.Count > 0;
 
         foreach (var (mac, ip) in arp)
             if (macs.ContainsKey(mac)) KnownIp[mac] = ip;
@@ -174,7 +174,9 @@ public static class RouterData
             var ip = arp.TryGetValue(key, out var arpIp)
                 ? arpIp
                 : leaseIp.TryGetValue(key, out var lease) ? lease : (key == selfMac ? selfIp : "");
-            var online = isWifi || (ip.Length > 0 && alive.ContainsKey(ip)) || key == selfMac || (!arpKnown);
+            // HNAP 的 Wi-Fi 關聯清單（Realtek runtime）在斷線後可能還會殘留一陣子，
+            // 不能只憑 Wireless=true 就判定在線；一律以實際探測結果為準（本機例外）。
+            var online = key == selfMac || (ip.Length > 0 && alive.ContainsKey(ip));
             if (online && ip.Length > 0) KnownIp[key] = ip;
             links.TryGetValue(key, out var link);
             baseClients.Add(new RouterClient(

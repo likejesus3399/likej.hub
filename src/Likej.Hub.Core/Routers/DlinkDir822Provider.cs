@@ -15,7 +15,8 @@ public sealed class DlinkDir822Provider : IRouterProvider
         RouterFeature.Traffic | RouterFeature.ClientLinkStats | RouterFeature.MacFilters |
         RouterFeature.MacFilterWrite | RouterFeature.Restart | RouterFeature.WanRedial |
         RouterFeature.PortForwarding | RouterFeature.DhcpReservation |
-        RouterFeature.ScheduledReboot | RouterFeature.Qos | RouterFeature.Wps;
+        RouterFeature.ScheduledReboot | RouterFeature.Qos | RouterFeature.Wps |
+        RouterFeature.Pause;
 
     /// <summary>
     /// 讀取 Wi-Fi 設定（密碼解密後僅供顯示 QR Code；不支援寫入密碼）。
@@ -192,6 +193,60 @@ public sealed class DlinkDir822Provider : IRouterProvider
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return "設定限速失敗：" + ex.Message;
+        }
+    }
+
+    // ------------------------------------------------------------------ 限時暫停上網
+
+    public async Task<IReadOnlyList<PauseRule>> LoadPauseRulesAsync(
+        RouterConfig config, CancellationToken ct = default)
+    {
+        try
+        {
+            return await DlinkPauseAdmin.LoadAsync(config, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Array.Empty<PauseRule>();
+        }
+    }
+
+    public async Task<string?> SetPauseRuleAsync(
+        RouterConfig config, PauseRule rule, CancellationToken ct = default)
+    {
+        try
+        {
+            return await DlinkPauseAdmin.SetPauseRuleAsync(config, rule, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return "設定限時暫停失敗：" + ex.Message;
+        }
+    }
+
+    public async Task<string?> ClearPauseRuleAsync(
+        RouterConfig config, string mac, CancellationToken ct = default)
+    {
+        try
+        {
+            return await DlinkPauseAdmin.ClearPauseRuleAsync(config, mac, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return "刪除限時暫停失敗：" + ex.Message;
+        }
+    }
+
+    public async Task<string?> SetPauseOnceAsync(
+        RouterConfig config, string mac, string name, int minutes, CancellationToken ct = default)
+    {
+        try
+        {
+            return await DlinkPauseAdmin.SetPauseOnceAsync(config, mac, name, minutes, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return "暫停失敗：" + ex.Message;
         }
     }
 

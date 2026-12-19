@@ -84,7 +84,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 ## 運作方式
 
 - 透過路由器本機介面登入（D-Link 走 HNAP 的 HMAC-MD5 challenge、OpenWrt 走 ubus），不經過雲端。
-- 線上判斷：Wi-Fi 關聯、ICMP ping、本機自身；只看 ARP 殘留不算上線。
+- 線上判斷：以 ICMP ping 與本機自身為準；Wi-Fi 關聯僅用來標示無線與訊號，不再單憑路由器殘留的關聯清單判定在線（D-Link 的 Wi-Fi 清單可能晚於實際斷線才更新）。連同 DHCP 租約的位址每次取樣都會重新探測，裝置重新連上後下一輪就會恢復上線。
 - 裝置 IP：先看這台電腦的 ARP 表，查不到時用路由器的 DHCP 用戶端租約補齊；離線裝置沒有租約時
   仍可能顯示「IP ?」。路由器有時不提供 Wi-Fi 用戶端的 IP，這時就只能靠 ARP 或 DHCP 事件。
 - 裝置類型：只採用裝置自己回報的資訊（PTR 主機名、SSDP／mDNS 服務、ping TTL、常見服務埠），
@@ -93,7 +93,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 - 隨機 MAC 標籤：裝置卡片上的「隨機 MAC」代表位址第一個位元組設定了本機管理位元，
   也就是手機、平板、手錶常見的私人 Wi-Fi 位址；這類位址無法用來判斷品牌或機型。
   有線電腦與較舊的裝置通常還是使用真實的 IEEE 位址，不會出現這個標籤。
-- 上下線紀錄：每次更新（30 秒）取樣，保留最近 60 筆轉換；程式關閉期間的變化會在下次開啟時記錄。
+- 上下線紀錄：每次更新（30 秒）取樣，保留最近 60 筆轉換；程式關閉期間的變化會在下次開啟時記錄。裝置詳細視窗的紀錄清單固定高度，超過時可獨立捲動。
 - PPPoE 重新撥號：WAN 分頁可只重連 WAN（需確認，中斷約 30～60 秒）。D-Link 呼叫韌體的
   `RenewWanConnection`（`PPPoEDisconnect` → `PPPoEConnect`），OpenWrt 則是透過 ubus 重新啟動
   network 服務；不改寫帳密或任何設定，回來後自動重讀並比對外部 IP。
@@ -121,6 +121,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   裝置仍連著 Wi-Fi 但連不到外網。D-Link 寫入前會把原設定備份到 `macfilter_backup.json`，
   寫完立即重讀驗證，不一致就自動還原；路由器若切到「僅允許清單」模式會拒絕寫入，
   正在執行本程式的電腦也不會被封鎖。
+- 限時暫停上網：裝置詳細視窗可快速暫停 10／30／60／120 分鐘，或設定每日／平日／週末／單一星期的開始與結束時間（支援跨午夜），也能取消。D-Link DIR-822 走 LikeJ 韌體 `/likej/api.php` 的 `block`／`schedule`：快速暫停用 `LIKEJ_BLOCK` iptables 規則只封鎖轉發（LAN 與管理頁仍可用，最長 7 天，時間到自動解除）；每週排程存在路由器上，依路由器本地時間套用。OpenWrt 則寫入 uci `firewall` 規則加上 cron 自動清除。
 - 埠轉發：分頁讀寫路由器的轉發清單，每筆是「外部埠 → 內網 IP:內部埠」。D-Link 走
   `Get/SetVirtualServerSettings`（整份讀出、修改、寫回，最多 24 筆；不用
   `Add/DeletePortMapping`，那組動作不會寫完整 NAT 設定），OpenWrt 則寫 uci firewall 的

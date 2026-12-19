@@ -218,23 +218,28 @@
 
                     <Border Style="{StaticResource Card}" Padding="18,16">
                         <Grid>
-                            <ItemsControl ItemsSource="{Binding HistoryRows}"
+                            <ScrollViewer MaxHeight="280"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Padding="0,0,6,0"
                                           Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,0,0,11">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="112" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding TimeText}" Style="{StaticResource MonoText}" VerticalAlignment="Center" />
-                                            <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{Binding Brush}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="13" Foreground="{Binding Brush}" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding HistoryRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,11">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="112" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource MonoText}" VerticalAlignment="Center" />
+                                                <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{Binding Brush}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="13" Foreground="{Binding Brush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
 
                             <TextBlock Text="還沒有任何紀錄。裝置狀態改變後，這裡會保留最近的上下線時間。"
                                        Style="{StaticResource MutedText}"

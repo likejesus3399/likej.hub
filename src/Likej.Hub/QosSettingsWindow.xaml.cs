@@ -9,6 +9,7 @@ namespace Likej.Hub;
 
 public partial class QosSettingsWindow : Window
 {
+    private const double MinBandwidthMbps = 0.1;
     private readonly RouterViewModel _vm;
     private QosSettings _current = QosSettings.Off;
 
@@ -93,15 +94,17 @@ public partial class QosSettingsWindow : Window
 
         if (on)
         {
-            if (!double.TryParse(DownBox.Text.Trim(), out var downMbps) || downMbps < 1 || downMbps > 10000)
+            if (!double.TryParse(DownBox.Text.Trim(), out var downMbps) ||
+                downMbps < MinBandwidthMbps || downMbps > 10000)
             {
-                SetStatus("下載總頻寬請填 1～10000（Mbps）。", UiTheme.Red);
+                SetStatus("下載總頻寬請填 0.1～10000（Mbps）。", UiTheme.Red);
                 return;
             }
 
-            if (!double.TryParse(UpBox.Text.Trim(), out var upMbps) || upMbps < 1 || upMbps > 10000)
+            if (!double.TryParse(UpBox.Text.Trim(), out var upMbps) ||
+                upMbps < MinBandwidthMbps || upMbps > 10000)
             {
-                SetStatus("上傳總頻寬請填 1～10000（Mbps）。", UiTheme.Red);
+                SetStatus("上傳總頻寬請填 0.1～10000（Mbps）。", UiTheme.Red);
                 return;
             }
 

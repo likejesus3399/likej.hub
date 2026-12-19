@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Likej.Hub.Core;
@@ -1307,22 +1308,53 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             }
             else
             {
-                var bitmap = WifiQr.Render(payload);
-                if (bitmap == null)
+                var matrix = WifiQr.BuildMatrix(payload);
+                if (matrix == null)
                 {
                     message = "無法產生 QR Code";
                 }
                 else
                 {
-                    var source = BitmapSource.Create(bitmap.Width, bitmap.Height, 96, 96,
-                        PixelFormats.Bgra32, null, bitmap.Pixels, bitmap.Stride);
-                    source.Freeze();
-                    image = source;
+                    image = BuildQrImage(matrix);
                 }
             }
         }
 
         return new WifiQrVm(band ?? "", ssid ?? "", message, image, badge, badgeBrush, badgeBg);
+    }
+
+    /// <summary>把 QR 模組畫成向量圖，任何 DPI／縮放大小下每個模組都均勻清晰。</summary>
+    private static ImageSource BuildQrImage(bool[,] modules)
+    {
+        var width = modules.GetLength(0);
+        var height = modules.GetLength(1);
+        var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var ctx = geometry.Open())
+        {
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    if (!modules[x, y]) continue;
+                    ctx.BeginFigure(new Point(x, y), isFilled: true, isClosed: true);
+                    ctx.PolyLineTo(new[]
+                    {
+                        new Point(x + 1, y), new Point(x + 1, y + 1), new Point(x, y + 1)
+                    }, isStroked: false, isSmoothJoin: false);
+                }
+            }
+        }
+        geometry.Freeze();
+
+        var group = new DrawingGroup();
+        group.Children.Add(new GeometryDrawing(Brushes.White, null,
+            new RectangleGeometry(new Rect(0, 0, width, height))));
+        group.Children.Add(new GeometryDrawing(Brushes.Black, null, geometry));
+        group.Freeze();
+
+        var image = new DrawingImage(group);
+        image.Freeze();
+        return image;
     }
 
     private void Apply(RouterSnapshot snapshot)

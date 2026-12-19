@@ -60,6 +60,9 @@ public static class RouterData
 
         // 路由器的 DHCP 用戶端清單有 IP，但 Wi-Fi 用戶端常常不在這台電腦的 ARP 表裡，
         // 只用 ARP 會讓裝置顯示成「IP ?」。這裡把路由器的租約位址當備援。
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var macs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var wireless = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var leaseIp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var leaseNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var b in DlinkHnap.Blocks(dhcp, "ClientInfo"))
@@ -68,6 +71,7 @@ public static class RouterData
             var ip = (DlinkHnap.Tag(b, "IPv4Address") ?? "").Trim();
             if (mac.Length == 0) continue;
             var key = mac.ToLowerInvariant();
+            macs[key] = mac.ToUpperInvariant();
             if (IPAddress.TryParse(ip, out _)) leaseIp[key] = ip;
 
             // 路由器上的自訂名稱存在 NickName，優先於裝置自己回報的名稱。
@@ -77,9 +81,6 @@ public static class RouterData
             else if (device.Length > 0) leaseNames[key] = device;
         }
 
-        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var macs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var wireless = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var b in DlinkHnap.Blocks(dev, "ConnectedClient"))
         {
@@ -99,7 +100,9 @@ public static class RouterData
                 wireless[key] = true;
         }
 
-        // DHCP 清單裡的名稱（尤其是使用者自己取的名字）優先顯示。
+        // 有些 DIR-822 韌體的 GetConnectedDevices／GetClientStats 會回空清單，
+        // 但 GetClientInfo 仍有目前配發的 DHCP 用戶端；清單以租約補齊，
+        // 在線與否再依 ARP／探測結果判定。DHCP 清單裡的名稱優先顯示。
         foreach (var (key, name) in leaseNames) names[key] = name;
 
         var links = new Dictionary<string, (double In, double Out, int Signal)>(StringComparer.OrdinalIgnoreCase);
@@ -123,6 +126,15 @@ public static class RouterData
 
         var selfIp = LocalIp(lanIp);
         var selfMac = MacForIp(selfIp).ToLowerInvariant();
+        // 本機的網卡接在路由器 LAN 時，即使路由器回報的清單漏掉它，也至少納入本機。
+        if (selfIp.Length > 0 && selfMac.Length > 0 && SameSubnet(selfIp, lanIp))
+        {
+            macs[selfMac] = selfMac.ToUpperInvariant();
+            if (!names.TryGetValue(selfMac, out var selfName) || string.IsNullOrWhiteSpace(selfName))
+                names[selfMac] = Environment.MachineName;
+            if (!wireless.ContainsKey(selfMac))
+                wireless[selfMac] = IsWirelessIp(selfIp);
+        }
 
         // 全網段掃描只用來發現新裝置；已看過的裝置只探測已知 IP。
         var now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
@@ -421,6 +433,19 @@ public static class RouterData
         var pa = a.Split('.');
         var pb = b.Split('.');
         return pa.Length == 4 && pb.Length == 4 && pa[0] == pb[0] && pa[1] == pb[1] && pa[2] == pb[2];
+    }
+
+    private static bool IsWirelessIp(string ip)
+    {
+        if (ip.Length == 0) return false;
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (ni.OperationalStatus != OperationalStatus.Up ||
+                ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+            if (!ni.GetIPProperties().UnicastAddresses.Any(a => a.Address.ToString() == ip)) continue;
+            return ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+        }
+        return false;
     }
 
     private static string MacForIp(string ip)

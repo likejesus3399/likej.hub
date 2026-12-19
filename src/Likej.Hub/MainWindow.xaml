@@ -134,17 +134,16 @@
                                        Foreground="{Binding BadgeBrush}" />
                         </Border>
                     </Grid>
-                    <Border Width="168"
-                            Height="168"
+                    <Border Width="240"
+                            Height="240"
                             Background="White"
-                            CornerRadius="10"
-                            Padding="6"
-                            Margin="0,10,0,0"
+                            CornerRadius="12"
+                            Padding="8"
+                            Margin="0,12,0,0"
                             HorizontalAlignment="Center">
                         <Grid>
                             <Image Source="{Binding Image}"
                                    Stretch="Uniform"
-                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
                                    Visibility="{Binding HasImage, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Text="{Binding Message}"
                                        Foreground="#334155"

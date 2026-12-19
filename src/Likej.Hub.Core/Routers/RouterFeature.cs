@@ -39,4 +39,7 @@ public enum RouterFeature
 
     /// <summary>可以設定限時暫停上網（排程封鎖）。</summary>
     Pause = 1 << 19,
+
+    /// <summary>可以啟動 WPS 按鈕配對（PBC）。</summary>
+    Wps = 1 << 20,
 }

@@ -1037,6 +1037,53 @@
                                             </StackPanel>
                                         </Border>
                                         <Border Style="{StaticResource Card}"
+                                                Margin="0,0,0,16"
+                                                Visibility="{Binding CanManageWps, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="WPS 快速配對" Style="{StaticResource SectionTitle}" />
+                                                    <Border Grid.Column="1"
+                                                            Background="{StaticResource CyanFaintBrush}"
+                                                            CornerRadius="5"
+                                                            Padding="7,2"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="免密碼配對"
+                                                                   FontSize="10.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource CyanBrush}" />
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="讓支援 WPS 按鈕配對（PBC）的裝置在約 2 分鐘內免輸入 Wi-Fi 密碼完成連線"
+                                                           Style="{StaticResource MutedText}"
+                                                           FontSize="11"
+                                                           Margin="0,4,0,0"
+                                                           TextWrapping="Wrap" />
+                                                <Border Background="{StaticResource CyanFaintBrush}"
+                                                        CornerRadius="8"
+                                                        Padding="10,8"
+                                                        Margin="0,12,0,0">
+                                                    <TextBlock Text="按下「開始 WPS 配對」後，路由器會開啟約 2 分鐘的配對視窗。請在裝置上選擇 WPS 按鈕／WPS 連線；主 Wi-Fi 仍維持 WPA2 加密，密碼不會改變。配對期間請留在裝置旁，避免讓附近不明裝置趁機配對。"
+                                                               FontSize="11"
+                                                               Foreground="{StaticResource CyanBrush}"
+                                                               TextWrapping="Wrap"
+                                                               LineHeight="17" />
+                                                </Border>
+                                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                                    <Button Content="開始 WPS 配對" Style="{StaticResource PrimaryButton}" Click="WpsPair_Click" />
+                                                    <TextBlock Text="僅使用按鈕配對（PBC），不使用 WPS PIN。"
+                                                               Style="{StaticResource MutedText}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               Margin="10,0,0,0"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource Card}"
                                                 Visibility="{Binding HasWifiQrs, Converter={StaticResource BoolToVis}}">
                                             <StackPanel>
                                                 <Grid>

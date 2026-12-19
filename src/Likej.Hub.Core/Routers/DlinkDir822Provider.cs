@@ -15,7 +15,7 @@ public sealed class DlinkDir822Provider : IRouterProvider
         RouterFeature.Traffic | RouterFeature.ClientLinkStats | RouterFeature.MacFilters |
         RouterFeature.MacFilterWrite | RouterFeature.Restart | RouterFeature.WanRedial |
         RouterFeature.PortForwarding | RouterFeature.DhcpReservation |
-        RouterFeature.ScheduledReboot | RouterFeature.Qos;
+        RouterFeature.ScheduledReboot | RouterFeature.Qos | RouterFeature.Wps;
 
     /// <summary>
     /// 讀取 Wi-Fi 設定（密碼解密後僅供顯示 QR Code；不支援寫入密碼）。
@@ -193,6 +193,16 @@ public sealed class DlinkDir822Provider : IRouterProvider
         {
             return "設定限速失敗：" + ex.Message;
         }
+    }
+
+    public Task<WpsPairingSession?> StartWpsPbcAsync(
+        RouterConfig config, CancellationToken ct = default) =>
+        StartWpsPbcCoreAsync(config, ct);
+
+    private static async Task<WpsPairingSession?> StartWpsPbcCoreAsync(
+        RouterConfig config, CancellationToken ct)
+    {
+        return await WpsAdmin.StartPbcAsync(config, ct);
     }
 
     public Task RestartAsync(RouterConfig config, CancellationToken ct = default) =>

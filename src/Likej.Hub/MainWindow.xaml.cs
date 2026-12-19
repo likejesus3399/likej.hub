@@ -574,6 +574,16 @@ public partial class MainWindow : Window
         _ = _vm.RefreshAsync();
     }
 
+    private void WpsPair_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_vm.CanManageWps) return;
+        var ok = AppDialog.Confirm(this, "WPS 快速配對",
+            "配對視窗開啟後約 2 分鐘內，附近支援 WPS 的裝置可能可以免密碼加入。請只在要連線的裝置旁操作，完成後關閉配對視窗；主 Wi-Fi 的 WPA2 密碼不會改變。",
+            "開始配對");
+        if (!ok) return;
+        new WpsWindow(_vm) { Owner = this }.ShowDialog();
+    }
+
     private void Protocol_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string protocol }) _vm.NewPortProtocol = protocol;

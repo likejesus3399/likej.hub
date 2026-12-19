@@ -1,0 +1,131 @@
+<Window x:Class="Likej.Hub.WpsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="WPS 快速配對"
+        Width="480"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextMainBrush}"
+        FontFamily="{StaticResource UiFont}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="0"
+                            CornerRadius="0"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource BgBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="#0D141B" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Border Width="24" Height="24" CornerRadius="7" Background="{StaticResource CyanFaintBrush}">
+                        <TextBlock Text="&#xE701;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                   Foreground="{StaticResource CyanBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="WPS 快速配對" FontSize="13" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Style="{StaticResource ChromeButton}"
+                        HorizontalAlignment="Right"
+                        Margin="0,0,6,0"
+                        ToolTip="關閉"
+                        Click="Close_Click"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" />
+                </Button>
+            </Grid>
+
+            <StackPanel Grid.Row="1" Margin="24,18,24,10">
+                <TextBlock Text="WPS 快速配對" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Text="讓支援 WPS 按鈕配對（PBC）的裝置在約 2 分鐘內免輸入 Wi-Fi 密碼連線。"
+                           Style="{StaticResource MutedText}"
+                           TextWrapping="Wrap"
+                           LineHeight="19"
+                           Margin="0,6,0,0" />
+
+                <Border x:Name="BannerBorder"
+                        Background="{StaticResource CyanFaintBrush}"
+                        CornerRadius="8"
+                        Padding="12,10"
+                        Margin="0,14,0,0">
+                    <TextBlock x:Name="BannerText"
+                               Text="正在啟動 WPS 配對…"
+                               FontSize="12"
+                               Foreground="{StaticResource CyanBrush}"
+                               TextWrapping="Wrap"
+                               LineHeight="19" />
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,14,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="剩餘時間" Style="{StaticResource MutedText}" FontSize="12" />
+                            <TextBlock x:Name="CountdownText" Grid.Column="1" Text="02:00"
+                                       FontSize="15" FontWeight="SemiBold" />
+                        </Grid>
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="2.4 GHz 狀態" Style="{StaticResource MutedText}" FontSize="12" />
+                                <TextBlock x:Name="State24Text" Grid.Column="1" Text="等待裝置配對中…" FontSize="12" />
+                            </Grid>
+                        </Border>
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="5 GHz 狀態" Style="{StaticResource MutedText}" FontSize="12" />
+                                <TextBlock x:Name="State5Text" Grid.Column="1" Text="等待裝置配對中…" FontSize="12" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="請在裝置上選擇 WPS 按鈕／WPS 連線。配對成功後裝置會自動連上目前的 Wi-Fi，不需要輸入密碼；主 Wi-Fi 密碼與其他已連線裝置不受影響。關閉此視窗不會取消路由器端的配對視窗。"
+                           Style="{StaticResource MutedText}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           LineHeight="18"
+                           Margin="0,12,0,0" />
+            </StackPanel>
+
+            <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="FooterText" Text="僅使用按鈕配對（PBC），不使用 WPS PIN。"
+                               Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,0,12,0" />
+                    <Button Grid.Column="1" x:Name="CloseButton" Content="關閉"
+                            Style="{StaticResource PrimaryButton}" Click="Close_Click" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

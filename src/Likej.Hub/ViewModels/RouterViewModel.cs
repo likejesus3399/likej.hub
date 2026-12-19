@@ -342,6 +342,26 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     /// <summary>限時暫停上網（時段規則）。</summary>
     public bool CanManagePause => _provider.Features.HasFlag(RouterFeature.Pause);
 
+    /// <summary>WPS 按鈕配對（PBC）。</summary>
+    public bool CanManageWps => _provider.Features.HasFlag(RouterFeature.Wps);
+
+    public async Task<(WpsPairingSession? Session, string? Error)> StartWpsPbcAsync()
+    {
+        if (!CanManageWps) return (null, "這台路由器不支援 WPS 快速配對。");
+        try
+        {
+            var session = await _provider.StartWpsPbcAsync(Config);
+            if (session is null) return (null, "這台路由器不支援 WPS 快速配對。");
+            Audit("WPS 快速配對", "已啟動按鈕配對（PBC，約 2 分鐘）");
+            return (session, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Audit("WPS 快速配對", "啟動按鈕配對（PBC）", ex.Message);
+            return (null, "啟動 WPS 配對失敗：" + ex.Message);
+        }
+    }
+
     public Task<WifiSettings?> LoadWifiSettingsAsync() => _provider.LoadWifiSettingsAsync(Config);
 
     public Task<string?> ApplyWifiSettingsAsync(WifiSettings settings) =>
@@ -835,6 +855,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanManageLan));
             OnPropertyChanged(nameof(CanManageQos));
             OnPropertyChanged(nameof(CanManagePause));
+            OnPropertyChanged(nameof(CanManageWps));
         }
         UpdateSubtitle();
     }

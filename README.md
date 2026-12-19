@@ -141,6 +141,7 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
   手機相機或 Google Lens 掃描即可直接連線、不必手動輸入密碼；密碼更新後隨 30 秒刷新自動重畫。
   QR Code 只在程式記憶體中產生，不落地成檔案也不寫入紀錄；D-Link 密碼由 HNAP 加密欄位解密後唯讀使用，
   OpenWrt 則讀取 uci `wireless` 的 key，停用或未設密碼的頻段會顯示提示而不產生無效 QR Code。
+- WPS 快速配對（D-Link DIR-822）：Wi-Fi 分頁的「WPS 快速配對」卡片可啟動按鈕配對（PBC）；確認警告後開啟進度視窗，顯示約 2 分鐘倒數與 2.4G／5G 狀態，程式直接以 HNAP `SetTriggerWPS`／`GetWPSStatus` 操作，配對成功或逾時後會更新結果。WPS 只在配對視窗期間開放，主 Wi-Fi 密碼不變，關閉進度視窗只停止輪詢。
 - LAN 設定（OpenWrt）：可改路由器 IP、子網路遮罩與 DHCP 發放範圍／租約，寫入 uci
   `network`／`dhcp`；改 IP 後程式會自動改用新位址重連。
 - 網路品質 QoS（D-Link DIR-822，v13）：可啟用整體流量整形、設定全域上／下載頻寬上限、Wi-Fi／有線

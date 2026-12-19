@@ -218,7 +218,7 @@
 
                     <Border Style="{StaticResource Card}" Padding="18,16">
                         <Grid>
-                            <ScrollViewer MaxHeight="280"
+                            <ScrollViewer MaxHeight="180"
                                           VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
                                           Padding="0,0,6,0"

@@ -55,6 +55,7 @@ public static class RouterData
         // 介面累計流量：WAN 才能算出對外總量，LAN／Wi-Fi 用來對照。
         RouterTraffic.Remember(baseUrl, card, session);
         var traffic = await RouterTraffic.ReadAsync(baseUrl, session, ct);
+        var routerArp = await DlinkPauseAdmin.ReadRouterArpAsync(baseUrl, session, ct);
 
         var lanIp = DlinkHnap.Tag(lan, "RouterIPAddress") ?? "";
 
@@ -65,6 +66,10 @@ public static class RouterData
         var wireless = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var leaseIp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var leaseNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var ssid24 = (DlinkHnap.Tag(wifi, "SSID") ?? "").Trim();
+        var ssid5 = (DlinkHnap.Tag(wifi5, "SSID") ?? "").Trim();
+        var clientBand = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var clientGen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var b in DlinkHnap.Blocks(dhcp, "ClientInfo"))
         {
             var mac = (DlinkHnap.Tag(b, "MacAddress") ?? "").Trim();
@@ -73,6 +78,15 @@ public static class RouterData
             var key = mac.ToLowerInvariant();
             macs[key] = mac.ToUpperInvariant();
             if (IPAddress.TryParse(ip, out _)) leaseIp[key] = ip;
+
+            // GetClientInfo 的 Type／Band 會標明用戶端目前是 2.4G 或 5G 的 Wi-Fi 連線。
+            var type = (DlinkHnap.Tag(b, "Type") ?? "").Trim();
+            if (type.StartsWith("WiFi", StringComparison.OrdinalIgnoreCase))
+            {
+                wireless[key] = true;
+                var leaseBand = ParseWifiBand((DlinkHnap.Tag(b, "Band") ?? "") + " " + type);
+                if (leaseBand.Length > 0) clientBand[key] = leaseBand;
+            }
 
             // 路由器上的自訂名稱存在 NickName，優先於裝置自己回報的名稱。
             var nick = DecodeName(DlinkHnap.Tag(b, "NickName") ?? "");
@@ -95,9 +109,16 @@ public static class RouterData
                 names[key] = name;
 
             var port = DlinkHnap.Tag(b, "PortName") ?? "";
-            if (string.Equals(DlinkHnap.Tag(b, "Wireless"), "true", StringComparison.OrdinalIgnoreCase) ||
-                port.Contains("WLAN", StringComparison.OrdinalIgnoreCase))
+            var isWlan = string.Equals(DlinkHnap.Tag(b, "Wireless"), "true", StringComparison.OrdinalIgnoreCase) ||
+                         port.Contains("WLAN", StringComparison.OrdinalIgnoreCase);
+            if (isWlan)
+            {
                 wireless[key] = true;
+                var gen = ParseWifiGen(port);
+                if (gen.Length > 0) clientGen[key] = gen;
+            }
+            var deviceBand = ParseWifiBand(DlinkHnap.Tag(b, "Band") ?? "");
+            if (deviceBand.Length > 0) clientBand[key] = deviceBand;
         }
 
         // 有些 DIR-822 韌體的 GetConnectedDevices／GetClientStats 會回空清單，
@@ -147,6 +168,7 @@ public static class RouterData
         else
         {
             var targets = KnownIp.Values.Concat(leaseIp.Values)
+                .Concat(routerArp?.Values ?? Enumerable.Empty<string>())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(ip => ip != lanIp && ip != selfIp)
                 .ToList();
@@ -173,12 +195,25 @@ public static class RouterData
             var isWifi = wireless.TryGetValue(key, out var w) && w;
             var ip = arp.TryGetValue(key, out var arpIp)
                 ? arpIp
-                : leaseIp.TryGetValue(key, out var lease) ? lease : (key == selfMac ? selfIp : "");
-            // HNAP 的 Wi-Fi 關聯清單（Realtek runtime）在斷線後可能還會殘留一陣子，
-            // 不能只憑 Wireless=true 就判定在線；一律以實際探測結果為準（本機例外）。
-            var online = key == selfMac || (ip.Length > 0 && alive.ContainsKey(ip));
+                : routerArp is not null && routerArp.TryGetValue(key, out var routerIp)
+                    ? routerIp
+                    : leaseIp.TryGetValue(key, out var lease) ? lease : (key == selfMac ? selfIp : "");
+            // HNAP 的 Wi-Fi 關聯清單（Realtek runtime）在斷線後可能殘留；
+            // 先看實際探測結果，再用路由器 ARP 即時清單補強（封鎖 ICMP 的連線裝置），
+            // 自訂 API 不可用時才退回 HNAP 關聯資訊。
+            var online = key == selfMac ||
+                         (ip.Length > 0 && alive.ContainsKey(ip)) ||
+                         (routerArp is not null ? routerArp.ContainsKey(key) : isWifi);
             if (online && ip.Length > 0) KnownIp[key] = ip;
             links.TryGetValue(key, out var link);
+            var band = isWifi && clientBand.TryGetValue(key, out var b) ? b : "";
+            var ssid = band switch
+            {
+                "5G" => ssid5,
+                "2.4G" => ssid24,
+                _ => "",
+            };
+            var wifiGen = isWifi && clientGen.TryGetValue(key, out var g) ? g : "";
             baseClients.Add(new RouterClient(
                 Name: names.GetValueOrDefault(key, ""),
                 Mac: macs[key],
@@ -187,7 +222,10 @@ public static class RouterData
                 Online: online,
                 LinkIn: link.In,
                 LinkOut: link.Out,
-                Signal: link.Signal));
+                Signal: link.Signal,
+                Ssid: isWifi ? ssid : "",
+                Band: band,
+                WifiGen: wifiGen));
         }
 
         DeviceHistory.Observe(
@@ -380,6 +418,24 @@ public static class RouterData
             // arp 指令不可用時退回「無法判斷」，不要把所有裝置都當成有線
         }
         return map;
+    }
+
+    private static string ParseWifiBand(string text)
+    {
+        var t = (text ?? "").ToLowerInvariant();
+        if (t.Contains("5g") || t.Contains("5ghz")) return "5G";
+        if (t.Contains("2.4g") || t.Contains("2.4ghz")) return "2.4G";
+        return "";
+    }
+
+    private static string ParseWifiGen(string port)
+    {
+        var t = (port ?? "").ToLowerInvariant();
+        if (t.Contains("802.11be")) return "Wi-Fi 7";
+        if (t.Contains("802.11ax")) return "Wi-Fi 6";
+        if (t.Contains("802.11ac")) return "Wi-Fi 5";
+        if (t.Contains("802.11n")) return "Wi-Fi 4";
+        return "";
     }
 
     private static string DecodeName(string value)

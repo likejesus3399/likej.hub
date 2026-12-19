@@ -1670,7 +1670,7 @@ public sealed class OpenWrtProvider : IRouterProvider
 
                 bands.Add(new WifiBandConfig(
                     Band: band,
-                    Enabled: Str(radio["disabled"]) != "1",
+                    Enabled: Str(radio["disabled"]) != "1" && Str(iface?["disabled"]) != "1",
                     Ssid: Str(iface?["ssid"]),
                     Password: Str(iface?["key"]),
                     Hidden: Str(iface?["hidden"]) == "1",
@@ -1739,7 +1739,12 @@ public sealed class OpenWrtProvider : IRouterProvider
                     ("config", "wireless"), ("section", Str(iface[".name"])),
                     ("values", values)), ct);
 
-                var radioValues = new Dictionary<string, object?>();
+                // 「啟用這個無線電」要同時寫入 wifi-device 的 disabled；
+                // 舊版 UI 曾把 disabled 寫在 wifi-iface，這裡一併覆寫以免殘留造成停用狀態不一致。
+                var radioValues = new Dictionary<string, object?>
+                {
+                    ["disabled"] = wanted.Enabled ? "0" : "1",
+                };
                 if (wanted.Channel > 0) radioValues["channel"] = wanted.Channel.ToString();
                 if (!string.IsNullOrWhiteSpace(wanted.HtMode)) radioValues["htmode"] = wanted.HtMode;
                 if (wanted.TxPower > 0) radioValues["txpower"] = wanted.TxPower.ToString();

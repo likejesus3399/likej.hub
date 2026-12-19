@@ -148,6 +148,33 @@ public static class DlinkPauseAdmin
         return null;
     }
 
+    /// <summary>
+    /// 讀取路由器 /proc/net/arp 的即時用戶端 MAC→IP 對照；舊版或被鎖權限時回傳 null。
+    /// </summary>
+    public static async Task<Dictionary<string, string>?> ReadRouterArpAsync(
+        string root, DlinkHnap.Session session, CancellationToken ct = default)
+    {
+        try
+        {
+            var text = await GetApiAsync(root, session, "status", "", ct);
+            EnsureNoError(text);
+            var arp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match match in Regex.Matches(text,
+                         @"^arp:([^:\r\n]+):([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\s*$",
+                         RegexOptions.Multiline))
+                arp[match.Groups[2].Value.ToLowerInvariant()] = match.Groups[1].Value.Trim();
+            return arp;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static async Task<IReadOnlyList<string>> GetScheduleIdsAsync(
         string root, DlinkHnap.Session session, string mac, CancellationToken ct)
     {

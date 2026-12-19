@@ -195,11 +195,11 @@ public sealed class DlinkDir822Provider : IRouterProvider
         }
     }
 
-    public Task<WpsPairingSession?> StartWpsPbcAsync(
+    public Task<IWpsPairingSession?> StartWpsPbcAsync(
         RouterConfig config, CancellationToken ct = default) =>
         StartWpsPbcCoreAsync(config, ct);
 
-    private static async Task<WpsPairingSession?> StartWpsPbcCoreAsync(
+    private static async Task<IWpsPairingSession?> StartWpsPbcCoreAsync(
         RouterConfig config, CancellationToken ct)
     {
         return await WpsAdmin.StartPbcAsync(config, ct);

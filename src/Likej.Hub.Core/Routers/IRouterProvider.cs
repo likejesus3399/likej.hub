@@ -64,9 +64,9 @@ public interface IRouterProvider
     /// 啟動 WPS 按鈕配對（PBC）。不支援時回傳 null；失敗會丟出例外，
     /// 例外訊息可直接顯示給使用者。
     /// </summary>
-    Task<WpsPairingSession?> StartWpsPbcAsync(
+    Task<IWpsPairingSession?> StartWpsPbcAsync(
         RouterConfig config, CancellationToken ct = default) =>
-        Task.FromResult<WpsPairingSession?>(null);
+        Task.FromResult<IWpsPairingSession?>(null);
 
     /// <summary>讀取限時暫停上網的規則。</summary>
     Task<IReadOnlyList<PauseRule>> LoadPauseRulesAsync(

@@ -346,7 +346,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     /// <summary>WPS 按鈕配對（PBC）。</summary>
     public bool CanManageWps => _provider.Features.HasFlag(RouterFeature.Wps);
 
-    public async Task<(WpsPairingSession? Session, string? Error)> StartWpsPbcAsync()
+    public async Task<(IWpsPairingSession? Session, string? Error)> StartWpsPbcAsync()
     {
         if (!CanManageWps) return (null, "這台路由器不支援 WPS 快速配對。");
         try

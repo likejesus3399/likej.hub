@@ -105,7 +105,7 @@
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="請在裝置上選擇 WPS 按鈕／WPS 連線。配對成功後裝置會自動連上目前的 Wi-Fi，不需要輸入密碼；主 Wi-Fi 密碼與其他已連線裝置不受影響。關閉此視窗不會取消路由器端的配對視窗。"
+                <TextBlock Text="請在裝置上選擇 WPS 按鈕／WPS 連線。配對成功後裝置會自動連上目前的 Wi-Fi，不需要輸入密碼；主 Wi-Fi 密碼與其他已連線裝置不受影響。關閉此視窗會停止輪詢；OpenWrt 會同時取消配對，D-Link 配對視窗則會自行結束。"
                            Style="{StaticResource MutedText}"
                            FontSize="11"
                            TextWrapping="Wrap"

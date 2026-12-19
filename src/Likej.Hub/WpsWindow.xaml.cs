@@ -16,7 +16,7 @@ public partial class WpsWindow : Window
     private const int PairingSeconds = 120;
 
     private readonly RouterViewModel _vm;
-    private WpsPairingSession? _session;
+    private IWpsPairingSession? _session;
     private DispatcherTimer? _timer;
     private DateTime _startedAt;
     private DateTime _deadline;
@@ -44,6 +44,14 @@ public partial class WpsWindow : Window
             return;
         }
 
+        if (_finished)
+        {
+            // 視窗在等待啟動回應時已被關閉：立刻取消並收尾。
+            try { await session.CancelAsync(); } catch { }
+            session.Dispose();
+            return;
+        }
+
         _session = session;
         _startedAt = DateTime.UtcNow;
         _deadline = _startedAt.AddSeconds(PairingSeconds);
@@ -54,13 +62,16 @@ public partial class WpsWindow : Window
         await PollAsync();
     }
 
-    private void OnClosed(object? sender, EventArgs e)
+    private async void OnClosed(object? sender, EventArgs e)
     {
         _finished = true;
         _timer?.Stop();
         _timer = null;
-        _session?.Dispose();
+        var session = _session;
         _session = null;
+        if (session is null) return;
+        try { await session.CancelAsync(); } catch { }
+        session.Dispose();
     }
 
     private async void Timer_Tick(object? sender, EventArgs e)

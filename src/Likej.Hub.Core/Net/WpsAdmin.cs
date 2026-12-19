@@ -16,11 +16,21 @@ public sealed record WpsStatus(
         "in_progress", "等待裝置配對中…", "等待裝置配對中…");
 }
 
+/// <summary>路由器 WPS 配對工作階段；DIR-822 與 OpenWrt 各自實作輪詢與取消。</summary>
+public interface IWpsPairingSession : IDisposable
+{
+    /// <summary>讀取兩個頻段目前的 WPS 狀態。</summary>
+    Task<WpsStatus> PollAsync(CancellationToken ct = default);
+
+    /// <summary>要求路由器停止配對；不支援取消的路由器維持預設不動作。</summary>
+    Task CancelAsync(CancellationToken ct = default) => Task.CompletedTask;
+}
+
 /// <summary>
-/// 一次 WPS 配對工作階段。開始配對時已經完成 HNAP 登入，後續輪詢沿用同一個
+/// DIR-822 的 WPS 配對工作階段。開始配對時已經完成 HNAP 登入，後續輪詢沿用同一個
 /// session，避免每兩秒重新登入一次路由器。
 /// </summary>
-public sealed class WpsPairingSession : IDisposable
+public sealed class WpsPairingSession : IWpsPairingSession
 {
     private readonly string _baseUrl;
     private readonly DlinkHnap.Session _session;

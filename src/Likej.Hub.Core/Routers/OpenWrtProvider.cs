@@ -29,7 +29,7 @@ public sealed class OpenWrtProvider : IRouterProvider
         RouterFeature.MacFilters | RouterFeature.MacFilterWrite | RouterFeature.Restart |
         RouterFeature.WanRedial | RouterFeature.PortForwarding | RouterFeature.DhcpReservation |
         RouterFeature.ScheduledReboot | RouterFeature.WifiWrite | RouterFeature.LanWrite |
-        RouterFeature.Qos | RouterFeature.Pause;
+        RouterFeature.Qos | RouterFeature.Pause | RouterFeature.Wps;
 
     // ------------------------------------------------------------------ 讀取
 
@@ -890,6 +890,10 @@ public sealed class OpenWrtProvider : IRouterProvider
     }
 
     // ------------------------------------------------------------------ 重開／重撥／等待
+
+    public async Task<IWpsPairingSession?> StartWpsPbcAsync(
+        RouterConfig config, CancellationToken ct = default) =>
+        await OpenWrtWps.StartPbcAsync(config, ct);
 
     public async Task RestartAsync(RouterConfig config, CancellationToken ct = default)
     {

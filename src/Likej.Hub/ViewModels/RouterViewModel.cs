@@ -2096,14 +2096,15 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 有線裝置的速率：nlbwmon 大約 10 秒才更新一次，所以 8 秒問一次就夠，
-    /// 太密只是多打一次路由器。失敗就維持畫面上原本的數字。
+    /// 有線裝置的速率：nlbwmon 大約每 5 秒刷新一次，跟主計時器的 3 秒輪詢搭配
+    /// 可約 5～6 秒更新一次。節流門檻用 2.5 秒（略小於 3 秒）避免計時器抖動時
+    /// 剛好 2.99 秒被跳過、拖成 6 秒才問一次。失敗就維持畫面上原本的數字。
     /// </summary>
     private async Task UpdateWiredRatesAsync()
     {
         if (_info is null || !SupportsClientTraffic) return;
         DateTime now = DateTime.Now;
-        if ((now - _lastWiredPoll).TotalSeconds < 8.0) return;
+        if ((now - _lastWiredPoll).TotalSeconds < 2.5) return;
         _lastWiredPoll = now;
 
         IReadOnlyList<ClientTrafficStat> stats;
@@ -2155,7 +2156,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
                 continue;
             }
 
-            if (deltaDown + deltaUp > 0 && seconds >= 6.0)
+            if (deltaDown + deltaUp > 0 && seconds >= 2.5)
             {
                 double downRate = deltaDown / seconds;
                 double upRate = deltaUp / seconds;

@@ -64,7 +64,7 @@ print('r.bin md5', hashlib.md5(rbin).hexdigest())
 
 ## 固定流程腳本
 
-1. <code>scripts/prepare_v13_build.py</code>（v13；或同義的自製腳本）：同步 17 個正式檔（含 QoS 後端 <code>qosctl.sh</code>／<code>qosapply.sh</code>／<code>qosd.sh</code>）、檢查 <code>rootfs.list</code> 路徑、<code>S94likej_qos.sh</code> 與 shell 腳本 LF-only（v12 為 <code>prepare_v12_build.py</code>）。
+1. <code>scripts/prepare_v14_build.py</code>（最新 v14；橋接模式 WAN 埠 VLAN 合併腳本 <code>S81likej_bridge_vlan.sh</code> 與 QoS 後端）：同步 17 個正式檔（含 QoS 後端 <code>qosctl.sh</code>／<code>qosapply.sh</code>／<code>qosd.sh</code>）、檢查 <code>rootfs.list</code> 路徑、<code>S81likej_bridge_vlan.sh</code>／<code>S94likej_qos.sh</code> 與 shell 腳本 LF-only（舊版為 <code>prepare_v13_build.py</code>／<code>prepare_v12_build.py</code>）。
 2. 執行 gensquashfs（上方指令）。
 3. <code>scripts/pad_v5.py</code>：補齊 r.bin。
 4. <code>scripts/build_mtd1_image.py</code>：組出 up.bin。

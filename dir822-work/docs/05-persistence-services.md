@@ -11,6 +11,7 @@ DIR-822 執行時期的 <code>/var</code>、<code>/tmp</code> 多為記憶體檔
 3. 自訂 rootfs 內的網頁、API、腳本
 4. Wi-Fi SSID 設定維持（<code>dlink-064C</code> / <code>dlink-064C-5GHz</code>）
 5. HNAP、getcfg.php 備份、S20likej.sh、S80mfcd.sh 在重開機後仍生效
+6. 橋接模式 WAN 埠與 LAN 同屬 VLAN 9/FID 0（<code>S81likej_bridge_vlan.sh</code>，v14）
 
 ## 關鍵開機腳本
 
@@ -45,6 +46,25 @@ fi
 - httpd 的 web root 會看 <code>/var/htdocs/web</code>
 - 真正 LikeJ 檔案放在 rootfs 的 <code>/htdocs/web/likej</code>
 - 開機建立 symlink 後，<code>/likej/...</code> 與 <code>/docs/likej/...</code> 皆可用；舊 <code>/nexus/...</code> 不再存在
+
+### <code>/etc/init0.d/S81likej_bridge_vlan.sh</code>
+
+DIR-822 的 RTL865x 交換器在橋接模式下會把 WAN 埠（port 4）留在 VLAN 8/FID 1，且該 VLAN 沒有 CPU 埠，導致 WAN 上行雖有 link 但雙向 IP 不通。此腳本在 <code>S80vlan.sh</code> 之後、僅於持久化 layout 為 <code>bridge</code> 時執行，將 port 4 加入 VLAN 9（含 CPU port 8）並把 PVID 改為 9：
+
+~~~sh
+#!/bin/sh
+echo [$0]: $1 ... > /dev/console
+if [ "$1" = "start" ]; then
+	layout=`xmldbc -g /device/layout 2>/dev/null`
+	if [ "$layout" = "bridge" ] && [ -e /proc/rtl865x/vlan ]; then
+		echo 'add 9 0x11f 0' > /proc/rtl865x/vlan 2>/dev/null
+		echo '4 9' > /proc/rtl865x/pvid 2>/dev/null
+	fi
+fi
+exit 0
+~~~
+
+橋接模式使用 WAN 埠上行時，`eth1` 需與 `eth0` 一起加入 `br0`，且 D-Link 的 dnsmasq 不提供 DHCP（只監聽 53 埠），DHCP 由 AX3000T 提供。
 
 ### <code>/etc/init0.d/S24sealpac.sh</code>
 

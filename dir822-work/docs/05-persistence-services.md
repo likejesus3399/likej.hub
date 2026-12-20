@@ -108,6 +108,7 @@ fi
 - HNAP 行為：橋接模式下 <code>GetNetworkSettings</code>／<code>GetRouterLanSettings</code> 回報實際 runtime <code>192.168.1.2/24</code>、DHCP 關閉；<code>SetNetworkSettings</code>／<code>SetRouterLanSettings</code> 直接回 <code>ERROR_BRIDGE_MODE</code> 且不寫入；<code>SetOperationMode</code> 回 <code>ERROR_USE_LIKEJ_MODE_SWITCH</code>。
 - 實測 v19 以 LikeJ API 完成 bridge → router → bridge 往返；路由器模式保留 Wi-Fi、NAT 與既有埠轉發規則，橋接模式保留 VLAN 9 與 <code>192.168.0.50</code> 恢復路徑。
 - 橋接模式不透傳路由封包，且核心無 <code>br_netfilter</code>；本機 NAT／防火牆／連接埠轉送規則雖保留在設定中但不會套用到橋接流量（實機確認 iptables DNAT／FIREWALL 鏈無生效、無 default route）。對外轉送與防護由上游小米 AX3000T（<code>192.168.1.1</code>）負責，LikeJ 的連接埠轉送、防火牆與運作模式頁已加註橋接模式不生效，切回路由器模式才套用本機規則。
+- QoS 僅路由器模式生效（v21）：<code>qosd.sh</code> 啟動時將 <code>/device/layout</code> 寫入 <code>/var/run/likej_qos_layout</code>（避免在同步 API 路徑呼叫 <code>xmldbc</code>）；<code>qosapply.sh</code> 讀取該檔或 <code>/var/run/likej_mode_status</code>，當 layout 非 <code>router</code> 時清除 <code>LIKEJ_QOS_*</code> mangle 鏈／tc qdisc、還原 <code>alpha_fast_route=1</code>，狀態寫入 <code>active=0</code>、<code>wan_dev=-</code>、<code>lan_devs=-</code>、<code>bridge=1</code>。QoS 設定與裝置規則保留在 TSV／XMLDB，切回路由器模式重新開機後自動重新套用；LikeJ QoS 頁與運作模式頁同步加註橋接模式停用與設定保留。
 
 ### 網站過濾空清單政策（v20 修正）
 

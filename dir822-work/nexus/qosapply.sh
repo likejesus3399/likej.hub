@@ -48,6 +48,17 @@ if [ -z "$downk" ]; then downk=0; fi
 if [ -z "$wifi" ]; then wifi=1; fi
 if [ -z "$lan" ]; then lan=2; fi
 
+layout=`cat /var/run/likej_qos_layout 2>/dev/null`
+if [ -z "$layout" ] && [ -f /var/run/likej_mode_status ]; then
+  layout=`awk -F= '$1=="runtime_layout" || $1=="mode" { print $2; exit }' /var/run/likej_mode_status 2>/dev/null`
+fi
+if [ "$layout" = "bridge" ]; then
+  bridge_blocked=1
+else
+  layout="router"
+  bridge_blocked=0
+fi
+
 wandev=`awk '$2=="00000000" {print $1; exit}' /proc/net/route 2>/dev/null`
 if [ -n "$wandev" ] && [ ! -d "/sys/class/net/$wandev" ]; then wandev=""; fi
 if [ "$wandev" = "br0" ] || [ "$wandev" = "br1" ] || [ "$wandev" = "wlan0" ] || [ "$wandev" = "wlan1" ] || [ "$wandev" = "lo" ] || [ "$wandev" = "eth0" ] || [ "$wandev" = "peth0" ]; then
@@ -93,6 +104,7 @@ echo "upk=$upk" >> "$sig"
 echo "downk=$downk" >> "$sig"
 echo "wifi=$wifi" >> "$sig"
 echo "lan=$lan" >> "$sig"
+echo "layout=$layout" >> "$sig"
 echo "wandev=$wandev" >> "$sig"
 cat "$LIKEJ_QOS_MAP" >> "$sig"
 
@@ -124,6 +136,7 @@ $IPT -t mangle -X LIKEJ_QOS >/dev/null 2>&1
 active_req=1
 if [ "$enabled" != "1" ]; then active_req=0; fi
 if [ "$downk" -le 0 ] && [ "$upk" -le 0 ]; then active_req=0; fi
+if [ "$bridge_blocked" = "1" ]; then active_req=0; fi
 
 lan_devs=""
 for dev in eth0 peth0 wlan0 wlan1; do
@@ -149,6 +162,7 @@ if [ "$active_req" = "0" ]; then
   echo "active=0" > "$LIKEJ_QOS_STATE"
   echo "wan_dev=-" >> "$LIKEJ_QOS_STATE"
   echo "lan_devs=-" >> "$LIKEJ_QOS_STATE"
+  echo "bridge=$bridge_blocked" >> "$LIKEJ_QOS_STATE"
   rm -rf "$LIKEJ_QOS_APPLY_LOCK"
   echo "ok=1"
   exit 0
@@ -290,6 +304,7 @@ fi
 echo "active=1" > "$LIKEJ_QOS_STATE"
 echo "wan_dev=$wan_active" >> "$LIKEJ_QOS_STATE"
 echo "lan_devs=$lan_devs" >> "$LIKEJ_QOS_STATE"
+echo "bridge=0" >> "$LIKEJ_QOS_STATE"
 rm -rf "$LIKEJ_QOS_APPLY_LOCK"
 echo "ok=1"
 exit 0

@@ -7,6 +7,9 @@ if [ -z "$LIKEJ_QOS_PERSIST" ]; then LIKEJ_QOS_PERSIST=/var/run/likej_qos_persis
 
 mkdir -p /var/run
 echo $$ > "$LIKEJ_QOS_PIDFILE"
+layout=`/usr/sbin/xmldbc -g /device/layout 2>/dev/null`
+if [ "$layout" != "router" ]; then layout="bridge"; else layout="router"; fi
+echo "$layout" > /var/run/likej_qos_layout
 sh /var/htdocs/web/likej/qosctl.sh restore >/dev/null 2>&1
 sh /var/htdocs/web/likej/qosctl.sh init >/dev/null 2>&1
 sh /var/htdocs/web/likej/qosapply.sh force >/dev/null 2>&1

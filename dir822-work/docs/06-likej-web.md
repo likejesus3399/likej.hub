@@ -62,7 +62,7 @@ echo $out;
 - LAN / DHCP：LAN IP/遮罩、DHCP 範圍、租約、DNS Relay、進階選項；變更 IP 或遮罩前跳出風險確認
 - 連接埠轉送 Port Forwarding：TCP/UDP 外部埠到內部 IP，新增/刪除/停用；橋接／AP 模式顯示提示：本機 NAT／轉送不生效、規則保留，對外服務改由上游路由器設定
 - 防火牆 Firewall：SPI、DoS、ALG、黑名單/白名單模式、IPv4 自訂規則；橋接／AP 模式顯示提示：防火牆不套用橋接流量、設定保留，對外防護由上游路由器負責
-- QoS（v13）：啟用流量整形開關；全域下載／上傳上限（Mbps，啟用時皆需大於 0）；Wi-Fi／有線預設優先權 0（最高）～3（最低）；個別裝置可設定下載／上傳限速（Mbps，0 為不限，上限 1000）與優先權，支援新增／編輯／移除。前端透過 <code>apiCall('qos', ...)</code> 呼叫 <code>api.php?action=qos&amp;target=...</code>，target 包含 <code>status</code>、<code>list</code>、<code>settings|...</code>、<code>device|mac|name|down|up|prio</code>、<code>remove|mac</code>；裝置名稱以 URL 編碼傳送並於顯示時解碼，避免路由器 awk 7-bit 限制破壞 UTF-8。詳細見 [v13：每裝置 QoS 流量限制與優先權](14-qos.md)。
+- QoS（v13；v21 橋接模式停用套用）：啟用流量整形開關；全域下載／上傳上限（Mbps，啟用時皆需大於 0）；Wi-Fi／有線預設優先權 0（最高）～3（最低）；個別裝置可設定下載／上傳限速（Mbps，0 為不限，上限 1000）與優先權，支援新增／編輯／移除。前端透過 <code>apiCall('qos', ...)</code> 呼叫 <code>api.php?action=qos&amp;target=...</code>，target 包含 <code>status</code>、<code>list</code>、<code>settings|...</code>、<code>device|mac|name|down|up|prio</code>、<code>remove|mac</code>；裝置名稱以 URL 編碼傳送並於顯示時解碼，避免路由器 awk 7-bit 限制破壞 UTF-8。橋接／AP 模式顯示提示：流量不經本機路由與 netfilter 且無 WAN 預設路由，QoS 暫不套用，設定保留、切回路由器模式後生效；狀態摘要標示「橋接模式停用」，儲存按鈕改為「儲存設定（切回路由器後生效）」。詳細見 [v13：每裝置 QoS 流量限制與優先權](14-qos.md)。
 - 網站過濾 Website Filter：允許/封鎖 URL 清單（最多 24 筆）；v20 起即使清單為 0 筆，也能成功切換並保存「封鎖清單／僅允許清單」，不再自動跳回
 - 診斷工具 Tools：Ping、DNS 查詢、完整系統診斷、Wi-Fi 重啟、DNS 重啟；終端機風格輸出
 - 系統 System：裝置/韌體資訊、時間、管理員密碼、設定備份下載、清除事件、重開機、恢復原廠

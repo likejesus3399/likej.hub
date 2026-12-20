@@ -1184,6 +1184,7 @@
       active: String(st.active) === '1',
       wanDev: st.wan_dev || '-',
       lanDevs: st.lan_devs || '-',
+      bridge: String(st.bridge) === '1',
       devices: st.devices
     };
     if (results[1].status === 'fulfilled') state.clients = parseClients(results[1].value);
@@ -2177,9 +2178,11 @@
   /* ================= QoS ================= */
   function renderQos() {
     var q = state.qos;
+    var bridge = isBridgeMode() || !!q.bridge;
     var html = '<div class="page">';
     html += pageHead('服務品質 QoS', '設定整體上傳／下載頻寬上限、優先權與個別裝置限速', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
-    if (!q.active && q.enabled) html += '<div class="banner warn">QoS 已啟用，但目前套用狀態尚未就緒；請稍候重新整理。</div>';
+    if (bridge) html += '<div class="banner warn"><strong>橋接 / AP 模式：QoS 目前不會生效。</strong> DIR-822 在此模式僅作 L2 橋接，流量不經本機路由與 netfilter，且沒有 WAN 預設路由，因此下載／上傳限速與裝置優先權都不會套用。' + (q.enabled ? '目前已儲存「啟用」設定，切回路由器模式後會自動套用。' : '本頁設定與裝置規則會保留，切回路由器模式後自動套用。') + '</div>';
+    else if (!q.active && q.enabled) html += '<div class="banner warn">QoS 已啟用，但目前套用狀態尚未就緒；請稍候重新整理。</div>';
     else if (!q.enabled) html += '<div class="banner">QoS 目前關閉，所有流量限制與優先權都不會生效。</div>';
     else html += '<div class="banner violet">QoS 已啟用：下載套用於 LAN 各埠，上傳套用於 WAN 介面（' + esc(q.wanDev) + '）。</div>';
     html += '<div class="grid cols-main"><div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('sliders') + '整體頻寬與優先權</h3><p class="card-sub">優先權 0 最高、3 最低；個別裝置設定會覆蓋預設分類</p></div></div><div class="card-body">' +
@@ -2189,17 +2192,17 @@
       '<div class="field"><label>上傳頻寬上限 (Mbps)</label><input type="number" min="0" max="10000" step="0.1" data-model="qos.upMbps" value="' + esc(q.upMbps) + '" placeholder="例如 40"></div>' +
       '<div class="field"><label>Wi-Fi 裝置預設優先權</label><select data-model="qos.wifiPriority">' + priorityOptions(q.wifiPriority) + '</select></div>' +
       '<div class="field"><label>有線裝置預設優先權</label><select data-model="qos.lanPriority">' + priorityOptions(q.lanPriority) + '</select></div>' +
-      '</div><div class="card-actions" style="margin-top:18px"><button class="btn btn-primary" data-action="save-qos">' + icon('save') + '儲存並套用</button></div>' +
-      '<p class="card-sub" style="margin-top:10px">啟用時下載與上傳上限都必須大於 0；關閉時所有 tc 規則與裝置限速會立即移除。WAN 未連線時將只套用下載設定。</p></div></div>' +
+      '</div><div class="card-actions" style="margin-top:18px"><button class="btn btn-primary" data-action="save-qos">' + icon('save') + (bridge ? '儲存設定（切回路由器後生效）' : '儲存並套用') + '</button></div>' +
+      '<p class="card-sub" style="margin-top:10px">' + (bridge ? '橋接 / AP 模式下不會建立 tc／iptables QoS 規則；所有設定與裝置規則會保留，切回路由器模式後自動套用。' : '啟用時下載與上傳上限都必須大於 0；關閉時所有 tc 規則與裝置限速會立即移除。WAN 未連線時將只套用下載設定。') + '</p></div></div>' +
       '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('activity') + 'QoS 狀態摘要</h3></div></div><div class="card-body">' +
       infoRows([
-        ['套用狀態', q.active ? '<span class="badge green">已套用</span>' : '<span class="badge">未套用</span>'],
-        ['整體開關', q.enabled ? '啟用' : '關閉'],
+        ['套用狀態', bridge ? '<span class="badge amber">橋接模式停用</span>' : (q.active ? '<span class="badge green">已套用</span>' : '<span class="badge">未套用</span>')],
+        ['整體開關', (q.enabled ? '啟用' : '關閉') + (bridge && q.enabled ? '（已保留）' : '')],
         ['下載上限', q.downMbps ? esc(q.downMbps) + ' Mbps' : '—'],
         ['上傳上限', q.upMbps ? esc(q.upMbps) + ' Mbps' : '—'],
         ['預設優先權', 'Wi-Fi ' + priorityLabel(q.wifiPriority) + ' · 有線 ' + priorityLabel(q.lanPriority)],
-        ['WAN 介面', '<span class="mono">' + esc(q.wanDev) + '</span>'],
-        ['LAN 介面', '<span class="mono">' + esc(q.lanDevs) + '</span>'],
+        ['WAN 介面', bridge ? '不適用（橋接模式）' : '<span class="mono">' + esc(q.wanDev) + '</span>'],
+        ['LAN 介面', bridge ? '不適用（橋接模式）' : '<span class="mono">' + esc(q.lanDevs) + '</span>'],
         ['裝置規則數', String(q.devices.length)]
       ]) + '</div></div></div>';
     html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('zap') + '個別裝置限速與優先權</h3><p class="card-sub">上／下載填 0 表示不限速；優先權 3 為最低（等同不特別調整）</p></div>' +
@@ -2379,13 +2382,13 @@
         ? '切換後 DIR-822 將成為橋接 / AP：WAN 埠作為 uplink 連接上游路由器，管理位址改為 <strong>' + esc(nextIp) + '/24</strong>，並保留回復位址 <strong>192.168.0.50</strong>（USB 網路卡 192.168.0.250）。'
         : '切換後 DIR-822 將回到路由器模式：LAN 管理位址改為 <strong>' + esc(nextIp) + '/24</strong>，WAN 埠（ETH-3）恢復路由器 WAN 設定，LAN DHCP 與 NAT 重新啟用。') +
       '</p>' +
-      '<p style="margin-top:8px">Wi-Fi 設定、LAN/WAN 設定、靜態租約、防火牆、連接埠轉送與 QoS 會保留；裝置會重新開機約 60–120 秒。</p>' +
+      '<p style="margin-top:8px">Wi-Fi 設定、LAN/WAN 設定、靜態租約、防火牆、連接埠轉送與 QoS 會保留（QoS 僅路由器模式套用）；裝置會重新開機約 60–120 秒。</p>' +
       '<div class="card-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="mode-switch" data-mode="' + esc(next) + '" ' + (ready ? '' : 'disabled') + '>' + icon('sliders') + '切換至' + esc(nextLabel) + '</button></div>' +
       '<p class="traffic-hint" style="margin-top:10px">切換完成後管理位址會變更為 http://' + esc(nextIp) + '/likej/ ，若目前頁面中斷請改用新位址連線。</p>' +
       '</div></div></div>';
     html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('info') + '模式差異與連線方式</h3></div></div><div class="card-body">' +
       '<div class="banner">橋接 / AP 模式：由上游路由器（例如 Xiaomi AX3000T）提供 DHCP、閘道與網際網路，DIR-822 的 Wi-Fi 與 LAN 用戶端會取得上游網段；本機 DHCP、NAT、防火牆與連接埠轉送不生效，管理頁唯讀。<br>路由器模式：DIR-822 自行管理 LAN 網段與 DHCP，NAT、防火牆與連接埠轉送依本機設定生效，WAN 埠依 WAN 設定連線。</div>' +
-      '<p style="margin-top:10px">橋接模式下對外服務與防護請設定在上游路由器；本機防火牆與連接埠轉送設定會保留，切回路由器模式後才由 DIR-822 套用。</p>' +
+      '<p style="margin-top:10px">橋接模式下對外服務與防護請設定在上游路由器；本機防火牆、連接埠轉送與 QoS 設定會保留，切回路由器模式後才由 DIR-822 套用（QoS 在橋接模式不生效）。</p>' +
       '<p style="margin-top:8px">回復位址：橋接模式使用 <span class="mono">192.168.0.50/24</span>；路由器模式使用 <span class="mono">192.168.0.1/24</span>。</p></div></div>';
     html += '</div>';
     return html;
@@ -2952,8 +2955,9 @@
     try {
       var res = await apiCall('qos', 'settings|' + enabled + '|' + up + '|' + down + '|' + wp + '|' + lp);
       if (String(res).indexOf('ok=1') < 0) { toast('儲存 QoS 失敗：' + qosErrorText(res), 'error'); return; }
-      addEvent('已更新 QoS 設定（' + (enabled ? '啟用' : '關閉') + '）', 'ok');
-      toast(enabled ? 'QoS 設定已儲存並套用' : 'QoS 已關閉', 'ok');
+      var qBridge = isBridgeMode() || !!q.bridge;
+      addEvent('已更新 QoS 設定（' + (enabled ? '啟用' : '關閉') + (qBridge ? '，橋接模式暫不套用' : '') + '）', 'ok');
+      toast(qBridge ? 'QoS 設定已儲存；橋接模式下不套用，切回路由器模式後生效' : (enabled ? 'QoS 設定已儲存並套用' : 'QoS 已關閉'), 'ok');
       await loadQos();
       if (state.page === 'qos') renderPage();
     } catch (e) {
@@ -2973,7 +2977,7 @@
     try {
       var res = await apiCall('qos', 'device|' + m + '|' + encodeURIComponent(nm) + '|' + down + '|' + up + '|' + pr);
       if (String(res).indexOf('ok=1') < 0) { toast('設定裝置限制失敗：' + qosErrorText(res), 'error'); return false; }
-      toast(down === 0 && up === 0 && pr >= 3 ? '已移除裝置限制' : '已儲存裝置限速與優先權', 'ok');
+      toast((down === 0 && up === 0 && pr >= 3 ? '已移除裝置限制' : '已儲存裝置限速與優先權') + ((isBridgeMode() || (state.qos && state.qos.bridge)) ? '（橋接模式暫不套用）' : ''), 'ok');
       await loadQos();
       if (state.page === 'qos') renderPage();
       return true;
@@ -2988,7 +2992,7 @@
     try {
       var res = await apiCall('qos', 'remove|' + d.mac);
       if (String(res).indexOf('ok=1') < 0) { toast('移除裝置限制失敗：' + qosErrorText(res), 'error'); return; }
-      toast('已移除裝置限制', 'ok');
+      toast('已移除裝置限制' + ((isBridgeMode() || (state.qos && state.qos.bridge)) ? '（橋接模式暫不套用）' : ''), 'ok');
       await loadQos();
       if (state.page === 'qos') renderPage();
     } catch (e) {
@@ -3156,7 +3160,8 @@
         ['切換後管理位址', '<span class="mono">' + esc(newIp) + '/24</span>'],
         ['回復 / 備援位址', '<span class="mono">' + esc(rec) + '</span>'],
         ['保留設定', 'Wi-Fi、LAN/WAN、靜態租約、防火牆、連接埠轉送、QoS'],
-        ['防火牆 / 連接埠轉送', toBridge ? '保留設定；橋接模式不生效（由上游路由器負責）' : '由 DIR-822 套用本機設定']
+        ['防火牆 / 連接埠轉送', toBridge ? '保留設定；橋接模式不生效（由上游路由器負責）' : '由 DIR-822 套用本機設定'],
+        ['QoS 流量整形', toBridge ? '保留設定；橋接模式不套用，切回路由器模式後生效' : '由 DIR-822 套用本機設定']
       ]) + '</div>' +
       '<p class="traffic-hint" style="margin-top:10px">請確認切換後可改用 http://' + esc(newIp) + '/likej/ 連線；若是橋接模式，也可使用 USB 網路卡 192.168.0.250 連線 192.168.0.50。</p>' +
       '</div><div class="modal-foot"><button type="button" class="btn btn-ghost" data-action="close-modal">取消</button><button type="button" class="btn btn-primary" data-action="confirm-mode-switch" data-mode="' + t + '">' + icon('sliders') + '確認切換並重新開機</button></div>';

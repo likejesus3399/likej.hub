@@ -17,4 +17,4 @@ router-ax3000t/
 
 # Logs
 *.log
-router-blw54mf/
+router-blw54mf/*.local.md

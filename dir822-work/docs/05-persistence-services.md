@@ -107,6 +107,12 @@ fi
   - <code>action=mode_result</code>：讀取 <code>/var/run/likej_mode_result</code>，網頁輪詢取得 <code>ok=1/reboot=1/mode=.../new_ip=.../recovery_ip=...</code> 或錯誤（如 <code>validation_failed</code>）。
 - HNAP 行為：橋接模式下 <code>GetNetworkSettings</code>／<code>GetRouterLanSettings</code> 回報實際 runtime <code>192.168.1.2/24</code>、DHCP 關閉；<code>SetNetworkSettings</code>／<code>SetRouterLanSettings</code> 直接回 <code>ERROR_BRIDGE_MODE</code> 且不寫入；<code>SetOperationMode</code> 回 <code>ERROR_USE_LIKEJ_MODE_SWITCH</code>。
 - 實測 v19 以 LikeJ API 完成 bridge → router → bridge 往返；路由器模式保留 Wi-Fi、NAT 與既有埠轉發規則，橋接模式保留 VLAN 9 與 <code>192.168.0.50</code> 恢復路徑。
+- 橋接模式不透傳路由封包，且核心無 <code>br_netfilter</code>；本機 NAT／防火牆／連接埠轉送規則雖保留在設定中但不會套用到橋接流量（實機確認 iptables DNAT／FIREWALL 鏈無生效、無 default route）。對外轉送與防護由上游小米 AX3000T（<code>192.168.1.1</code>）負責，LikeJ 的連接埠轉送、防火牆與運作模式頁已加註橋接模式不生效，切回路由器模式才套用本機規則。
+
+### 網站過濾空清單政策（v20 修正）
+
+- 原廠 <code>SetWebFilterSettings.php</code> 在 <code>NumberOfEntry=0</code> 時只複製舊 webfilter 節點，不採用送來的 <code>WebFilterMethod</code>，因此「僅允許清單（ALLOW）」在沒有網域清單時送出後仍回到舊的 DENY。
+- v20 overlay 修正零筆分支：建立空的 tmp webfilter 節點（seqno=1、count=0），依 <code>WebFilterMethod</code> 寫入 <code>ACCEPT</code>（ALLOW）或 <code>DROP</code>（DENY）後 <code>movc</code> 回 <code>/acl/accessctrl/webfilter</code>；零筆時 ACL 維持停用，有清單時照原流程啟用 QRS_ACL 網站過濾規則。已於實機以 HNAP 連續測試 ALLOW→DENY→ALLOW→DENY（0 筆）皆正確保存。
 
 ## 掛載與 runtime 注意
 

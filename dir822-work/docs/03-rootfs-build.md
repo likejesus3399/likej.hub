@@ -64,12 +64,12 @@ print('r.bin md5', hashlib.md5(rbin).hexdigest())
 
 ## 固定流程腳本
 
-1. <code>scripts/prepare_v15_build.py</code>（v15 起持續使用至 v19，為目前最新建置準備腳本）：同步 17 個正式 LikeJ 檔，並將 <code>rootfs-overlay/</code> 的 10 個檔案部署到 rootfs：
+1. <code>scripts/prepare_v15_build.py</code>（v15 起持續使用至 v20，為目前最新建置準備腳本）：同步 17 個正式 LikeJ 檔，並將 <code>rootfs-overlay/</code> 的 11 個檔案部署到 rootfs：
    - <code>htdocs/webinc/config.php</code>（補 <code>$BR1 = "BRIDGE-1"</code>，保留原 CRLF）
    - <code>etc/scripts/likej_mode.sh</code>（運作模式狀態／切換，0775）
    - <code>etc/scripts/likej_mode_daemon.sh</code>（非同步切換佇列常駐腳本，0775）
    - <code>etc/init0.d/S94likej_mode_status.sh</code>（開機預產狀態快取並啟動 daemon，0775）
-   - <code>etc/templates/hnap/</code> 的 <code>GetNetworkSettings.php</code>、<code>GetRouterLanSettings.php</code>、<code>GetWanStatus.php</code>、<code>SetNetworkSettings.php</code>、<code>SetRouterLanSettings.php</code>、<code>SetOperationMode.php</code>
+   - <code>etc/templates/hnap/</code> 的 <code>GetNetworkSettings.php</code>、<code>GetRouterLanSettings.php</code>、<code>GetWanStatus.php</code>、<code>SetNetworkSettings.php</code>、<code>SetRouterLanSettings.php</code>、<code>SetOperationMode.php</code>、<code>SetWebFilterSettings.php</code>（v20：空清單也保留 ALLOW／DENY 政策）
 2. 腳本會更新 <code>extracted/rootfs.list</code> 的 mode 腳本／daemon／S94 init 項目（移除舊 S99 項目）、檢查 <code>S81likej_bridge_vlan.sh</code>／<code>S94likej_qos.sh</code>、overlay 必要檔案與 LF-only；<code>config.php</code> 為唯一保留原 CRLF 的例外。
 3. 執行 gensquashfs（上方指令）。
 4. <code>scripts/pad_v5.py</code>：補齊 r.bin。

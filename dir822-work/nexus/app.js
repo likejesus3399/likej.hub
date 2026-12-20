@@ -2122,7 +2122,8 @@
   /* ================= Port Forwarding ================= */
   function renderForwarding() {
     var html = '<div class="page">';
-    html += pageHead('連接埠轉送', '將 WAN 連接埠轉送到內部裝置；目前 WAN 未連線，規則仍可預先設定', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    html += pageHead('連接埠轉送', '將 WAN 連接埠轉送到內部裝置', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    if (isBridgeMode()) html += '<div class="banner warn"><strong>橋接 / AP 模式：連接埠轉送目前不會生效。</strong> DIR-822 在此模式不執行 NAT／WAN 路由，規則只會保留；對外服務請改在上游路由器（目前為小米 AX3000T，192.168.1.1）設定連接埠轉送或 DMZ。切回路由器模式後，此頁規則才會由 DIR-822 套用。</div>';
     html += '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('arrow') + '轉送規則</h3><p class="card-sub">共 ' + state.forwarding.length + ' 條規則</p></div>' +
       '<button class="btn btn-primary btn-sm" data-action="add-forward">' + icon('plus') + '新增規則</button></div><div class="card-body"><div class="table-wrap"><table class="table"><thead><tr><th>啟用</th><th>名稱</th><th>TCP 連接埠</th><th>UDP 連接埠</th><th>內部 IP</th><th style="text-align:right">操作</th></tr></thead><tbody>' +
       (state.forwarding.length ? state.forwarding.map(function (r, i) {
@@ -2142,6 +2143,7 @@
     var statusLabels = { Disable: '關閉 IPv4 防火牆', Enable_BlackList: '黑名單模式（封鎖規則）', Enable_WhiteList: '白名單模式（僅允許規則）' };
     var html = '<div class="page">';
     html += pageHead('防火牆', 'SPI、DoS 防護、ALG 與 IPv4 自訂規則', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    if (isBridgeMode()) html += '<div class="banner warn"><strong>橋接 / AP 模式：防火牆目前不會生效。</strong> DIR-822 不經手 NAT／路由封包，SPI、DoS 防護、ALG 與自訂規則不會套用到橋接流量；對外防護與封鎖請由上游路由器（目前為小米 AX3000T，192.168.1.1）負責。本頁設定會保留，切回路由器模式後生效。</div>';
     html += '<div class="grid cols-main"><div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('shield') + 'IPv4 防火牆政策</h3><p class="card-sub">目前：' + esc(statusLabels[fw.status] || fw.status) + '</p></div></div><div class="card-body">' +
       '<div class="field"><label>防火牆模式</label><select data-model="firewall.status">' +
       ['Enable_BlackList', 'Enable_WhiteList', 'Disable'].map(function (v) { return '<option value="' + v + '" ' + (fw.status === v ? 'selected' : '') + '>' + statusLabels[v] + '</option>'; }).join('') +
@@ -2377,13 +2379,14 @@
         ? '切換後 DIR-822 將成為橋接 / AP：WAN 埠作為 uplink 連接上游路由器，管理位址改為 <strong>' + esc(nextIp) + '/24</strong>，並保留回復位址 <strong>192.168.0.50</strong>（USB 網路卡 192.168.0.250）。'
         : '切換後 DIR-822 將回到路由器模式：LAN 管理位址改為 <strong>' + esc(nextIp) + '/24</strong>，WAN 埠（ETH-3）恢復路由器 WAN 設定，LAN DHCP 與 NAT 重新啟用。') +
       '</p>' +
-      '<p style="margin-top:8px">Wi-Fi 設定、LAN/WAN 設定、靜態租約、連接埠轉送與 QoS 會保留；裝置會重新開機約 60–120 秒。</p>' +
+      '<p style="margin-top:8px">Wi-Fi 設定、LAN/WAN 設定、靜態租約、防火牆、連接埠轉送與 QoS 會保留；裝置會重新開機約 60–120 秒。</p>' +
       '<div class="card-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="mode-switch" data-mode="' + esc(next) + '" ' + (ready ? '' : 'disabled') + '>' + icon('sliders') + '切換至' + esc(nextLabel) + '</button></div>' +
       '<p class="traffic-hint" style="margin-top:10px">切換完成後管理位址會變更為 http://' + esc(nextIp) + '/likej/ ，若目前頁面中斷請改用新位址連線。</p>' +
       '</div></div></div>';
     html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('info') + '模式差異與連線方式</h3></div></div><div class="card-body">' +
-      '<div class="banner">橋接 / AP 模式：由上游路由器（例如 Xiaomi AX3000T）提供 DHCP、閘道與網際網路，DIR-822 的 Wi-Fi 與 LAN 用戶端會取得上游網段；本機 DHCP 停用，管理頁唯讀。<br>路由器模式：DIR-822 自行管理 LAN 網段與 DHCP，WAN 埠依 WAN 設定連線。</div>' +
-      '<p style="margin-top:10px">回復位址：橋接模式使用 <span class="mono">192.168.0.50/24</span>；路由器模式使用 <span class="mono">192.168.0.1/24</span>。</p></div></div>';
+      '<div class="banner">橋接 / AP 模式：由上游路由器（例如 Xiaomi AX3000T）提供 DHCP、閘道與網際網路，DIR-822 的 Wi-Fi 與 LAN 用戶端會取得上游網段；本機 DHCP、NAT、防火牆與連接埠轉送不生效，管理頁唯讀。<br>路由器模式：DIR-822 自行管理 LAN 網段與 DHCP，NAT、防火牆與連接埠轉送依本機設定生效，WAN 埠依 WAN 設定連線。</div>' +
+      '<p style="margin-top:10px">橋接模式下對外服務與防護請設定在上游路由器；本機防火牆與連接埠轉送設定會保留，切回路由器模式後才由 DIR-822 套用。</p>' +
+      '<p style="margin-top:8px">回復位址：橋接模式使用 <span class="mono">192.168.0.50/24</span>；路由器模式使用 <span class="mono">192.168.0.1/24</span>。</p></div></div>';
     html += '</div>';
     return html;
   }
@@ -3152,7 +3155,8 @@
         ['新模式', toBridge ? '橋接 / AP 模式' : '路由器模式'],
         ['切換後管理位址', '<span class="mono">' + esc(newIp) + '/24</span>'],
         ['回復 / 備援位址', '<span class="mono">' + esc(rec) + '</span>'],
-        ['保留設定', 'Wi-Fi、LAN/WAN、靜態租約、連接埠轉送、QoS']
+        ['保留設定', 'Wi-Fi、LAN/WAN、靜態租約、防火牆、連接埠轉送、QoS'],
+        ['防火牆 / 連接埠轉送', toBridge ? '保留設定；橋接模式不生效（由上游路由器負責）' : '由 DIR-822 套用本機設定']
       ]) + '</div>' +
       '<p class="traffic-hint" style="margin-top:10px">請確認切換後可改用 http://' + esc(newIp) + '/likej/ 連線；若是橋接模式，也可使用 USB 網路卡 192.168.0.250 連線 192.168.0.50。</p>' +
       '</div><div class="modal-foot"><button type="button" class="btn btn-ghost" data-action="close-modal">取消</button><button type="button" class="btn btn-primary" data-action="confirm-mode-switch" data-mode="' + t + '">' + icon('sliders') + '確認切換並重新開機</button></div>';

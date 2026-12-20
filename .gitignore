@@ -12,8 +12,12 @@ router-ax3000t/backup/
 *.itb
 *.ubi
 
-# Router firmware/backup notes (kept locally only)
-router-ax3000t/
+# Router local-only items (firmware/NVRAM/runtime info; docs and configs are tracked)
+router-ax3000t/openwrt-25.12.6/
+router-ax3000t/full_info.txt
+router-ax3000t/config/wan.txt
+router-ax3000t/config/state.txt
+router-ax3000t/*.local.md
 
 # Logs
 *.log

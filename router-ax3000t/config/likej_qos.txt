@@ -1,0 +1,6 @@
+likej_qos.@settings[0]=settings
+likej_qos.@settings[0].enabled='0'
+likej_qos.@settings[0].wan_up='0'
+likej_qos.@settings[0].wan_down='0'
+likej_qos.@settings[0].wifi_prio='1'
+likej_qos.@settings[0].lan_prio='2'

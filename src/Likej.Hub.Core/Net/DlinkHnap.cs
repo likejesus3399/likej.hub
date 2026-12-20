@@ -57,6 +57,27 @@ public static class DlinkHnap
         return xml;
     }
 
+    /// <summary>
+    /// 呼叫 LikeJ 韌體網頁 API（<c>/likej/api.php?query</c>）。使用 HNAP 登入後的
+    /// Cookie／PrivateKey，以 HMAC-MD5(PrivateKey, ts + uid) 產生 HNAP_AUTH。
+    /// </summary>
+    public static async Task<string> LikeJApiGetAsync(
+        string baseUrl, Session session, string query, CancellationToken ct = default)
+    {
+        var url = Normalize(baseUrl);
+        var stamp = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 2000000000).ToString();
+        var auth = HmacHex(session.PrivateKey, stamp + session.Cookie) + " " + stamp;
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url + "/likej/api.php?" + query);
+        req.Headers.TryAddWithoutValidation("HNAP_AUTH", auth);
+        req.Headers.TryAddWithoutValidation("Cookie", "uid=" + session.Cookie);
+
+        using var resp = await Client.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException("路由器 HTTP " + (int)resp.StatusCode);
+        return await resp.Content.ReadAsStringAsync(ct);
+    }
+
     private static async Task<string> PostAsync(string baseUrl, string action, string inner, Session? session, CancellationToken ct)
     {
         var soapAction = "\"" + Ns + action + "\"";

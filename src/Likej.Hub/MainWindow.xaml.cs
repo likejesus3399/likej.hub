@@ -568,6 +568,45 @@ public partial class MainWindow : Window
         _ = _vm.RefreshAsync();
     }
 
+    private async void ModeSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_vm.CanSwitchMode || _vm.ModeInfo is not { } mode) return;
+        var target = mode.NextMode;
+        if (target != "router" && target != "bridge") return;
+        var targetLabel = target == "bridge" ? "橋接／AP 模式" : "路由器模式";
+        var ok = AppDialog.Confirm(this, "切換運作模式",
+            "目前是「" + mode.ModeLabel + "」，將切換為「" + targetLabel + "」。" + Environment.NewLine +
+            "路由器會自動重新啟動，約 1～2 分鐘無法連線。" + Environment.NewLine +
+            (target == "bridge"
+                ? "橋接模式會關閉 DHCP／NAT，管理位址改為 192.168.1.2（USB 復原位址 192.168.0.50）。"
+                : "路由器模式會恢復 DHCP／NAT，管理位址改為 192.168.0.1。") + Environment.NewLine + Environment.NewLine +
+            "確定要切換嗎？",
+            "切換並重新啟動");
+        if (!ok) return;
+
+        var result = await _vm.SwitchModeAsync(target);
+        if (!result.Ok)
+        {
+            AppDialog.Error(this, "無法切換運作模式", result.Error);
+            return;
+        }
+        var lines = new List<string>
+        {
+            "已排定切換為「" + targetLabel + "」，路由器將重新啟動。",
+            "請稍候約 1～2 分鐘，待路由器恢復後再重新連線。"
+        };
+        if (!string.IsNullOrWhiteSpace(result.NewIp))
+        {
+            lines.Add("新的管理位址：http://" + result.NewIp + "/likej/");
+            if (!_vm.Config.Url.TrimEnd('/').Equals("http://" + result.NewIp, StringComparison.OrdinalIgnoreCase))
+                lines.Add("若 Likej.Hub 目前設定的是舊 IP，請到設定頁更新路由器網址。");
+        }
+        if (target == "bridge" && !string.IsNullOrWhiteSpace(result.RecoveryIp))
+            lines.Add("USB／復原位址：" + result.RecoveryIp);
+        AppDialog.Info(this, "已排定切換運作模式", string.Join(Environment.NewLine, lines));
+        _ = _vm.RefreshAsync();
+    }
+
     private void WifiSettings_Click(object sender, RoutedEventArgs e)
     {
         new WifiSettingsWindow(_vm) { Owner = this }.ShowDialog();

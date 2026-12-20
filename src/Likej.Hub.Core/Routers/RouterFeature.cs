@@ -45,4 +45,7 @@ public enum RouterFeature
 
     /// <summary>可以強制單一台 Wi-Fi 裝置斷線重連（hostapd deauth）。</summary>
     Reconnect = 1 << 21,
+
+    /// <summary>可以切換路由器／橋接（AP）運作模式。</summary>
+    ModeSwitch = 1 << 22,
 }

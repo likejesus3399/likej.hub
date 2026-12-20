@@ -197,4 +197,14 @@ public interface IRouterProvider
         TimeSpan timeout,
         Action<string>? report = null,
         CancellationToken ct = default);
+
+    /// <summary>讀取 LikeJ 韌體的運作模式狀態；不支援時回傳 null。</summary>
+    Task<RouterModeInfo?> LoadModeAsync(RouterConfig config, CancellationToken ct = default) =>
+        Task.FromResult<RouterModeInfo?>(null);
+
+    /// <summary>切換 LikeJ 韌體的運作模式（router／bridge）；成功時路由器會重新啟動。</summary>
+    Task<RouterModeSwitchResult> SwitchModeAsync(
+        RouterConfig config, string targetMode, CancellationToken ct = default) =>
+        Task.FromResult(new RouterModeSwitchResult(
+            false, "這台路由器不支援由程式切換運作模式。", false, false, "", "", "", ""));
 }

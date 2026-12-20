@@ -95,6 +95,19 @@ fi
 
 已移除：舊靜態 HTML（約 50 個）、<code>css/</code>、<code>image/</code>、<code>js/</code>（除 localization）、<code>webaccess/</code>、<code>config/</code>。舊網址如 <code>/WiFi.html</code>、<code>/Admin.html</code>、<code>/css/style.css</code>、<code>/js/libajax.js</code> 都應回 404。
 
+### 運作模式切換（v15 起、v16–v19 完整實測）
+
+- <code>/etc/scripts/likej_mode.sh</code>（0775，扁平 BusyBox sh）：<code>status</code> 輸出目前模式、IP/MASK、恢復 IP、下一模式與 <code>switch_ready</code>；<code>set router|bridge</code> 驗證 XMLDB 必要節點、寫入 layout/WirelessMode/disable_nat、inf/inet/dhcp 與 WAN NAT 等設定，呼叫 <code>dbsave.sh</code>（先清除 <code>/var/config.xml(.gz)</code>，不檢查其回傳碼），再 detached 重開機。
+- 橋接模式：<code>layout=bridge</code>、<code>wirelessmode=WirelessBridge</code>、<code>disable_nat=1</code>、管理 IP <code>192.168.1.2/24</code>，另在 <code>br0:1</code> 保留 <code>192.168.0.50/24</code> USB/緊急恢復別名；DHCP 關閉，WAN 埠靠 <code>S81likej_bridge_vlan.sh</code> 合併進 VLAN 9。切回路由器模式時恢復 <code>192.168.0.1/24</code>、LAN DHCP（100–199）與 NAT。
+- <code>/etc/init0.d/S94likej_mode_status.sh</code>（0775）：開機預先執行 <code>likej_mode.sh status</code> 寫入 <code>/var/run/likej_mode_status</code>，並啟動 <code>/etc/scripts/likej_mode_daemon.sh</code>。S94 位於原廠序列 <code>S95consolepwd</code> 之前，避免後續 init 被卡住而沒執行。
+- <code>/etc/scripts/likej_mode_daemon.sh</code>（0775）：每秒檢查 <code>/var/run/likej_mode_req</code>，在 XMLDB runtime get 之外呼叫 <code>likej_mode.sh set &lt;target&gt;</code>，結果原子寫入 <code>/var/run/likej_mode_result</code>。
+- LikeJ API（<code>/likej/api.php</code>）：
+  - <code>action=mode</code>：只讀取 <code>/var/run/likej_mode_status</code>，未就緒回 <code>ok=0/error=status_pending</code>，不啟動任何巢狀 <code>xmldbc</code>（避免與單執行緒 XMLDB 死鎖）。
+  - <code>action=mode_set&amp;target=router|bridge</code>：驗證 target 後寫入 <code>/var/run/likej_mode_req</code>，立即回 <code>ok=1/scheduled=1/target=...</code>。
+  - <code>action=mode_result</code>：讀取 <code>/var/run/likej_mode_result</code>，網頁輪詢取得 <code>ok=1/reboot=1/mode=.../new_ip=.../recovery_ip=...</code> 或錯誤（如 <code>validation_failed</code>）。
+- HNAP 行為：橋接模式下 <code>GetNetworkSettings</code>／<code>GetRouterLanSettings</code> 回報實際 runtime <code>192.168.1.2/24</code>、DHCP 關閉；<code>SetNetworkSettings</code>／<code>SetRouterLanSettings</code> 直接回 <code>ERROR_BRIDGE_MODE</code> 且不寫入；<code>SetOperationMode</code> 回 <code>ERROR_USE_LIKEJ_MODE_SWITCH</code>。
+- 實測 v19 以 LikeJ API 完成 bridge → router → bridge 往返；路由器模式保留 Wi-Fi、NAT 與既有埠轉發規則，橋接模式保留 VLAN 9 與 <code>192.168.0.50</code> 恢復路徑。
+
 ## 掛載與 runtime 注意
 
 - 不要在 rootfs 建置時把 <code>/var/htdocs/web/likej</code> 當成實體目錄打包；由 S20likej.sh 每次開機建立 symlink 最穩定。

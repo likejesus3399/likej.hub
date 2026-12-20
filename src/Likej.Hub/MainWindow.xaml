@@ -991,9 +991,13 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="區域網路" Style="{StaticResource SectionTitle}" />
                                                 <Button Grid.Column="1" Content="LAN 設定" Style="{StaticResource GhostButton}" Padding="11,5" FontSize="11.5" Click="LanSettings_Click" />
+                                                <Button Grid.Column="2" Content="{Binding ModeSwitchButtonText}" Style="{StaticResource GhostButton}" Padding="11,5" FontSize="11.5" Margin="6,0,0,0"
+                                                        Visibility="{Binding ShowModeSwitch, Converter={StaticResource BoolToVis}}"
+                                                        IsEnabled="{Binding CanSwitchMode}" Click="ModeSwitch_Click" />
                                             </Grid>
                                             <TextBlock Text="本機與路由器的 LAN 資訊" Style="{StaticResource MutedText}" Margin="0,4,0,0" />
                                             <ItemsControl ItemTemplate="{StaticResource KvRow}" Margin="0,18,0,0" ItemsSource="{Binding LanDetailItems}" />

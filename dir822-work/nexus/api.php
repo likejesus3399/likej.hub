@@ -91,5 +91,24 @@ if ($AUTHORIZED_GROUP < 0) {
     del("/runtime/likej_api");
     echo $out;
   }
+  if ($action == "mode") {
+    setattr("/runtime/likej_api", "get", "sh /var/htdocs/web/likej/api.sh mode 2>&1");
+    $out = get("", "/runtime/likej_api");
+    del("/runtime/likej_api");
+    echo $out;
+  }
+  if ($action == "mode_result") {
+    setattr("/runtime/likej_api", "get", "sh /var/htdocs/web/likej/api.sh mode_result 2>&1");
+    $out = get("", "/runtime/likej_api");
+    del("/runtime/likej_api");
+    echo $out;
+  }
+  if ($action == "mode_set") {
+    fwrite("w", "/var/run/likej_req", $_GET["target"]);
+    setattr("/runtime/likej_api", "get", "sh /var/htdocs/web/likej/api.sh mode_set 2>&1");
+    $out = get("", "/runtime/likej_api");
+    del("/runtime/likej_api");
+    echo $out;
+  }
 }
 ?>

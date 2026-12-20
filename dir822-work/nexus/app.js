@@ -254,6 +254,7 @@
     ]},
     { section: '網路', items: [
       { id: 'internet', label: '網際網路', icon: 'globe' },
+      { id: 'mode', label: '運作模式', icon: 'sliders' },
       { id: 'wifi', label: 'Wi-Fi 設定', icon: 'wifi' },
       { id: 'lan', label: 'LAN 與 DHCP', icon: 'network' },
       { id: 'forwarding', label: '連接埠轉送', icon: 'arrow' },
@@ -271,6 +272,7 @@
     dashboard: ['總覽', '路由器即時狀態與網路摘要'],
     clients: ['連線裝置', '檢視所有有線與無線用戶端'],
     internet: ['網際網路', 'WAN 連線方式與上游設定'],
+    mode: ['運作模式', '路由器模式與橋接 / AP 模式安全切換'],
     wifi: ['Wi-Fi 設定', '雙頻無線電台與訪客網路'],
     lan: ['LAN 與 DHCP', '區域網路定址與靜態租約'],
     forwarding: ['連接埠轉送', '將內部服務對外開放'],
@@ -316,6 +318,7 @@
     device: {},
     routerLan: {},
     network: {},
+    modeInfo: {},
     wan: { type: 'DHCP', hostname: '', mtu: '1500', ipaddr: '', mask: '', gateway: '', dns1: '', dns2: '', username: '', password: '', serviceName: '', autoReconnect: false, maxIdleTime: '0', mac: '' },
     wanStatus: '',
     internetStatus: '',
@@ -622,6 +625,31 @@
   function toArray(v) { return Array.isArray(v) ? v : []; }
   function boolOf(v) { return String(v).toLowerCase() === 'true' || v === '1'; }
   function valOf(v) { return v == null ? '' : String(v); }
+  function isBridgeMode() {
+    var m = state.modeInfo || {};
+    if (m.mode) return String(m.mode).toLowerCase() === 'bridge';
+    var t = String((state.device && state.device.type) || '').toLowerCase();
+    return t.indexOf('accesspoint') >= 0 || t.indexOf('bridge') >= 0;
+  }
+  function currentLanIp() {
+    var m = state.modeInfo || {};
+    if (m.ip && m.mode) return m.ip;
+    if (isBridgeMode()) return m.bridgeIp || state.routerLan.ip || state.network.ip || '192.168.1.2';
+    return state.routerLan.ip || state.network.ip || m.routerIp || '192.168.0.1';
+  }
+  function currentLanMask() {
+    var m = state.modeInfo || {};
+    if (m.mask && m.mode) return m.mask;
+    return state.routerLan.mask || state.network.mask || state.modeInfo.subnet || '255.255.255.0';
+  }
+  function currentRecoveryIp() {
+    var m = state.modeInfo || {};
+    return m.recoveryIp || (isBridgeMode() ? '192.168.0.50' : currentLanIp());
+  }
+  function modeLabel() {
+    if (isBridgeMode()) return '橋接 / AP 模式';
+    return '路由器模式';
+  }
   function wanIsOnline() {
     var s = String(state.wanStatus || '').toUpperCase();
     var i = String(state.internetStatus || '').toUpperCase();
@@ -849,6 +877,7 @@
         firmwareVersion: txt(d, 'FirmwareVersion'),
         hardwareVersion: txt(d, 'HardwareVersion'),
         presentationURL: txt(d, 'PresentationURL'),
+        type: txt(d, 'Type'),
         captcha: boolOf(txt(d, 'CAPTCHA')),
         latestFirmwareVersion: txt(d, 'LatestFirmwareVersion')
       };
@@ -1006,6 +1035,38 @@
     state.selectedWanType = t.indexOf('pppoe') >= 0 ? 'pppoe' : t.indexOf('static') >= 0 ? 'static' : 'dhcp';
   }
 
+  async function loadMode() {
+    try {
+      var text = await apiCall('mode');
+      var m = parseStatus(text);
+      if (m.error === 'status_pending') {
+        await delay(1200);
+        text = await apiCall('mode');
+        m = parseStatus(text);
+      }
+      if (m.ok === '1' || m.mode) {
+        state.modeInfo = {
+          mode: String(m.mode || '').toLowerCase(),
+          runtimeLayout: String(m.runtime_layout || '').toLowerCase(),
+          wirelessMode: m.wirelessmode || '',
+          natDisabled: String(m.nat_disabled || '0') === '1',
+          ip: m.ip || '',
+          mask: m.mask || '',
+          prefix: m.prefix || '',
+          subnet: m.subnet || '',
+          routerIp: m.router_ip || '192.168.0.1',
+          bridgeIp: m.bridge_ip || '192.168.1.2',
+          recoveryIp: m.recovery_ip || '',
+          nextMode: String(m.next_mode || (m.mode === 'bridge' ? 'router' : 'bridge')).toLowerCase(),
+          switchReady: m.switch_ready === '1',
+          reason: m.reason || ''
+        };
+      }
+    } catch (e) {
+      // 舊版韌體或 API 尚未就緒時，沿用 HNAP 與裝置資訊回退顯示
+    }
+  }
+
   async function loadLan() {
     var results = await Promise.allSettled([
       hnap('GetNetworkSettings'),
@@ -1053,9 +1114,27 @@
     }
     if (results[3].status === 'fulfilled') state.clients = parseClients(results[3].value);
     if (results[4] && results[4].status === 'fulfilled') parseAdvNetwork(results[4].value);
-    var prefix = (state.network.ip || '192.168.0.1').split('.').slice(0, 3).join('.');
-    state.network.rangeStartFull = prefix + '.' + (state.network.rangeStart || '100');
-    state.network.rangeEndFull = prefix + '.' + (state.network.rangeEnd || '199');
+    var bridge = isBridgeMode();
+    if (bridge) {
+      var mi = state.modeInfo || {};
+      if (!state.network.ip) state.network.ip = mi.ip || currentLanIp();
+      if (!state.network.mask) state.network.mask = mi.mask || currentLanMask();
+      state.network.rangeStart = '';
+      state.network.rangeEnd = '';
+      state.network.rangeStartFull = '';
+      state.network.rangeEndFull = '';
+      state.network.localDomain = '';
+      state.network.leaseTime = '0';
+      state.network.dnsRelay = false;
+      state.network.broadcast = false;
+      state.routerLan.dhcp = false;
+      if (!state.routerLan.ip) state.routerLan.ip = currentLanIp();
+      if (!state.routerLan.mask) state.routerLan.mask = currentLanMask();
+    } else {
+      var prefix = (state.network.ip || (state.modeInfo && state.modeInfo.routerIp) || '192.168.0.1').split('.').slice(0, 3).join('.');
+      state.network.rangeStartFull = prefix + '.' + (state.network.rangeStart || '100');
+      state.network.rangeEndFull = prefix + '.' + (state.network.rangeEnd || '199');
+    }
     state.network._origIp = state.network.ip;
     state.network._origMask = state.network.mask;
     if (state.wan.type == null) state.wan.type = 'DHCP';
@@ -1146,13 +1225,14 @@
   async function loadSystem() {
     var results = await Promise.allSettled([
       loadDevice(),
+      loadMode(),
       hnap('GetAdministrationSettings'),
       hnap('GetTimeSettings'),
       hnap('GetSysLogSettings'),
       loadStatus()
     ]);
-    if (results[1].status === 'fulfilled') {
-      var a = results[1].value;
+    if (results[2].status === 'fulfilled') {
+      var a = results[2].value;
       state.admin = {
         https: boolOf(txt(a, 'HTTPS')),
         remoteMgt: boolOf(txt(a, 'RemoteMgt')),
@@ -1161,8 +1241,8 @@
         inboundFilter: txt(a, 'InboundFilter')
       };
     }
-    if (results[2].status === 'fulfilled') {
-      var t = results[2].value;
+    if (results[3].status === 'fulfilled') {
+      var t = results[3].value;
       state.time = {
         currentDate: txt(t, 'CurrentDate'),
         currentTime: txt(t, 'CurrentTime'),
@@ -1172,20 +1252,21 @@
         daylight: boolOf(txt(t, 'DaylightSaving'))
       };
     }
-    if (results[3].status === 'fulfilled') {
-      var s = results[3].value;
+    if (results[4].status === 'fulfilled') {
+      var s = results[4].value;
       state.syslog = { enabled: boolOf(txt(s, 'SysLog')), ip: txt(s, 'IPAddress') };
     }
   }
 
   var LOADERS = {
     dashboard: async function () {
-      await Promise.all([loadDevice(), loadWifi(), loadClients(), loadStatus()]);
+      await Promise.all([loadDevice(), loadMode(), loadWifi(), loadClients(), loadStatus()]);
     },
     clients: loadClients,
-    internet: loadInternet,
+    internet: async function () { await Promise.all([loadMode(), loadInternet()]); },
+    mode: async function () { await Promise.all([loadMode(), loadLan(), loadStatus()]); },
     wifi: loadWifi,
-    lan: loadLan,
+    lan: async function () { await loadMode(); await loadLan(); },
     forwarding: loadForwarding,
     firewall: loadFirewall,
     qos: loadQos,
@@ -1224,7 +1305,7 @@
   }
   function switchHtml(checked, model, opts) {
     opts = opts || {};
-    return '<label class="switch"><input type="checkbox" data-model="' + esc(model) + '" ' + (checked ? 'checked' : '') + '><span class="switch-track"></span>' + (opts.label ? '<span class="switch-label">' + esc(opts.label) + '</span>' : '') + '</label>';
+    return '<label class="switch" style="' + (opts.disabled ? 'opacity:.55;cursor:not-allowed' : '') + '"><input type="checkbox" data-model="' + esc(model) + '" ' + (checked ? 'checked' : '') + (opts.disabled ? ' disabled' : '') + '><span class="switch-track"></span>' + (opts.label ? '<span class="switch-label">' + esc(opts.label) + '</span>' : '') + '</label>';
   }
   function statCard(o) {
     return '<div class="card stat-card">' +
@@ -1322,7 +1403,7 @@
     var html = '<div class="page">';
     html += '<div class="hero"><div><span class="eyebrow">' + (online ? 'SYSTEM NOMINAL' : 'LAN MANAGEMENT ACTIVE') + '</span>' +
       '<h2>' + (online ? '網路運作正常，<span class="gradient-text">一切盡在掌握。</span>' : '路由器管理介面<span class="gradient-text">已連線。</span>') + '</h2>' +
-      '<p>' + esc(state.device.modelName || 'DIR-822') + ' ' + esc(state.device.hardwareVersion || 'C1') + ' · ' + esc(state.routerLan.ip || '192.168.0.1') + ' · 目前有 ' + clientCount + ' 台用戶端。' + (online ? '' : ' WAN 尚未連線，區域網路與 Wi-Fi 仍正常運作。') + '</p></div>' +
+      '<p>' + esc(state.device.modelName || 'DIR-822') + ' ' + esc(state.device.hardwareVersion || 'C1') + ' · ' + esc(modeLabel()) + ' · ' + esc(currentLanIp()) + ' · 目前有 ' + clientCount + ' 台用戶端。' + (online ? '' : (isBridgeMode() ? ' 橋接模式由上游路由器提供閘道與 DHCP。' : ' WAN 尚未連線，區域網路與 Wi-Fi 仍正常運作。')) + '</p></div>' +
       '<div class="hero-actions"><button class="btn btn-primary" data-action="navigate" data-page="tools">' + icon('terminal') + '診斷工具</button>' +
       '<button class="btn" data-action="reboot">' + icon('reboot') + '重新開機</button></div></div>';
 
@@ -1347,7 +1428,8 @@
         ['型號', esc((state.device.modelName || 'DIR-822') + ' ' + (state.device.hardwareVersion || 'C1'))],
         ['韌體', 'v' + esc(fwVer) + '（自訂）'],
         ['核心', 'Linux 2.6.30.9'],
-        ['LAN 位址', '<span class="mono">' + esc(state.routerLan.ip || state.network.ip || '192.168.0.1') + '</span>'],
+        ['運作模式', '<span class="badge ' + (isBridgeMode() ? 'violet' : 'cyan') + '">' + esc(modeLabel()) + '</span>'],
+        ['LAN 位址', '<span class="mono">' + esc(currentLanIp()) + ' / ' + esc(currentLanMask()) + '</span>'],
         ['WAN 位址', '<span class="mono">' + esc(online ? (state.wan.ipaddr || '—') : '未連線') + '</span>'],
         ['服務狀態', serviceSummary()]
       ]) + '</div></div>' +
@@ -1371,6 +1453,7 @@
 
     html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('zap') + '快速操作</h3><p class="card-sub">常用管理動作</p></div></div>' +
       '<div class="card-body"><div class="quick-grid">' +
+      '<button class="quick-btn" data-action="navigate" data-page="mode">' + icon('sliders') + '<span>運作模式</span></button>' +
       '<button class="quick-btn" data-action="navigate" data-page="clients">' + icon('users') + '<span>連線裝置</span></button>' +
       '<button class="quick-btn" data-action="navigate" data-page="wifi">' + icon('wifi') + '<span>Wi-Fi 設定</span></button>' +
       '<button class="quick-btn" data-action="navigate" data-page="webfilter">' + icon('shield') + '<span>網站過濾</span></button>' +
@@ -1709,7 +1792,7 @@
         ['閘道', '<span class="mono">' + esc(w.gateway && w.gateway !== '0.0.0.0' ? w.gateway : '—') + '</span>']
       ]) + '</div></div>' +
       '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('info') + '說明</h3></div></div><div class="card-body" style="color:var(--muted,#94a3b8);line-height:1.8">' +
-      '<p>此 DIR-822 目前主要透過 LAN（192.168.0.1）進行管理；WAN-1 實體介面為 ETH-3，目前未取得上游連線。</p>' +
+      '<p>此 DIR-822 目前為 ' + esc(modeLabel()) + '，管理位址為 ' + esc(currentLanIp()) + (isBridgeMode() ? '（橋接時 WAN 埠作為上游埠，由上游路由器提供閘道與 DHCP）' : '；WAN-1 實體介面為 ETH-3') + '。</p>' +
       '<p>WAN 設定儲存後可能會短暫重新連線，但不會影響 LAN 管理介面。若切換為固定 IP 或 PPPoE，請確認上游線路與帳密正確。</p>' +
       '<p>「強制更換外網 IP」：PPPoE 會中斷後重新撥號；DHCP 會重新啟動 WAN 取得租約；固定 IP 不支援。ISP 可能仍分配相同 IP，WAN 重新連線時會短暫中斷但通常不影響 LAN 管理。</p></div></div></div>';
     html += '</div>';
@@ -1976,49 +2059,61 @@
     var net = state.network;
     var rl = state.routerLan;
     var leases = leaseRows();
+    var bridge = isBridgeMode();
+    var dis = bridge ? ' disabled' : '';
+    var ipVal = bridge ? currentLanIp() : (net.ip || rl.ip || currentLanIp());
+    var maskVal = bridge ? currentLanMask() : (net.mask || rl.mask || currentLanMask());
     var html = '<div class="page">';
-    html += pageHead('LAN 與 DHCP', '設定路由器 LAN 位址與 DHCP 伺服器；變更 LAN IP 可能導致管理連線中斷', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    html += pageHead('LAN 與 DHCP', bridge ? '橋接 / AP 模式下由上游路由器提供 DHCP 與閘道；本頁設定為唯讀' : '設定路由器 LAN 位址與 DHCP 伺服器；變更 LAN IP 可能導致管理連線中斷', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    if (bridge) {
+      html += '<div class="banner violet"><strong>目前為橋接 / AP 模式：</strong>LAN 與 DHCP 設定為唯讀。管理位址 <span class="mono">' + esc(currentLanIp()) + ' / ' + esc(currentLanMask()) + '</span>；USB / LAN 復原別名 <span class="mono">' + esc(currentRecoveryIp()) + '</span>。如需修改 LAN IP 或 DHCP，請先至 <button class="btn btn-sm btn-primary" data-action="navigate" data-page="mode">運作模式</button> 切換回路由器模式（會重新開機）。</div>';
+    }
     html += '<div class="grid cols-main">' +
-      '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('network') + 'LAN 設定</h3><p class="card-sub">目前管理位址 ' + esc(rl.ip || net.ip || '192.168.0.1') + '</p></div></div><div class="card-body">' +
+      '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('network') + 'LAN 設定</h3><p class="card-sub">目前管理位址 ' + esc(ipVal) + ' / ' + esc(maskVal) + '</p></div></div><div class="card-body">' +
       '<div class="form-grid">' +
-      '<div class="field"><label>LAN IP 位址</label><input data-model="network.ip" value="' + esc(net.ip || rl.ip || '192.168.0.1') + '"></div>' +
-      '<div class="field"><label>子網路遮罩</label><input data-model="network.mask" value="' + esc(net.mask || rl.mask || '255.255.255.0') + '"></div>' +
-      '<div class="field"><label>裝置名稱</label><input data-model="network.deviceName" value="' + esc(net.deviceName || '') + '"></div>' +
-      '<div class="field"><label>本機網域（選填）</label><input data-model="network.localDomain" value="' + esc(net.localDomain || '') + '"></div>' +
-      '<div class="field"><label>DHCP 起始 IP</label><input data-model="network.rangeStartFull" value="' + esc(net.rangeStartFull || '') + '"></div>' +
-      '<div class="field"><label>DHCP 結束 IP</label><input data-model="network.rangeEndFull" value="' + esc(net.rangeEndFull || '') + '"></div>' +
-      '<div class="field"><label>租約時間（分鐘）</label><input type="number" data-model="network.leaseTime" value="' + esc(net.leaseTime || '10080') + '"></div>' +
-      '<div class="field"><label>DHCP 伺服器</label>' + switchHtml(rl.dhcp !== false, 'routerLan.dhcp') + '</div>' +
-      '<div class="field"><label>DNS Relay</label>' + switchHtml(net.dnsRelay !== false, 'network.dnsRelay') + '</div>' +
-      '<div class="field"><label>廣播（Broadcast）</label>' + switchHtml(!!net.broadcast, 'network.broadcast') + '</div>' +
+      '<div class="field"><label>LAN IP 位址</label><input data-model="network.ip" value="' + esc(ipVal) + '"' + dis + '></div>' +
+      '<div class="field"><label>子網路遮罩</label><input data-model="network.mask" value="' + esc(maskVal) + '"' + dis + '></div>' +
+      '<div class="field"><label>裝置名稱</label><input data-model="network.deviceName" value="' + esc(net.deviceName || '') + '"' + dis + '></div>' +
+      '<div class="field"><label>本機網域（選填）</label><input data-model="network.localDomain" value="' + esc(net.localDomain || '') + '"' + dis + '></div>' +
+      '<div class="field"><label>DHCP 起始 IP</label><input data-model="network.rangeStartFull" value="' + esc(bridge ? '' : (net.rangeStartFull || '')) + '" placeholder="' + (bridge ? '橋接模式不適用' : '') + '"' + dis + '></div>' +
+      '<div class="field"><label>DHCP 結束 IP</label><input data-model="network.rangeEndFull" value="' + esc(bridge ? '' : (net.rangeEndFull || '')) + '" placeholder="' + (bridge ? '橋接模式不適用' : '') + '"' + dis + '></div>' +
+      '<div class="field"><label>租約時間（分鐘）</label><input type="number" data-model="network.leaseTime" value="' + esc(bridge ? '' : (net.leaseTime || '10080')) + '"' + dis + '></div>' +
+      '<div class="field"><label>DHCP 伺服器</label>' + switchHtml(!bridge && rl.dhcp !== false, 'routerLan.dhcp', { disabled: bridge }) + '</div>' +
+      '<div class="field"><label>DNS Relay</label>' + switchHtml(!bridge && net.dnsRelay !== false, 'network.dnsRelay', { disabled: bridge }) + '</div>' +
+      '<div class="field"><label>廣播（Broadcast）</label>' + switchHtml(!!net.broadcast, 'network.broadcast', { disabled: bridge }) + '</div>' +
       '</div>' +
       '<div class="card-sub" style="margin:16px 0 8px;font-weight:600">進階網路設定（SetAdvNetworkSettings）</div>' +
       '<div class="form-grid">' +
-      '<div class="field"><label>UPnP</label>' + switchHtml(!!((state.advNetwork || {}).UPNP), 'advNetwork.UPNP') + '</div>' +
-      '<div class="field"><label>Multicast IPv4</label>' + switchHtml(!!((state.advNetwork || {}).MulticastIPv4), 'advNetwork.MulticastIPv4') + '</div>' +
-      '<div class="field"><label>Multicast IPv6</label>' + switchHtml(!!((state.advNetwork || {}).MulticastIPv6), 'advNetwork.MulticastIPv6') + '</div>' +
-      '<div class="field"><label>WAN 連接埠速度</label><select data-model="advNetwork.WANPortSpeed">' +
+      '<div class="field"><label>UPnP</label>' + switchHtml(!!((state.advNetwork || {}).UPNP), 'advNetwork.UPNP', { disabled: bridge }) + '</div>' +
+      '<div class="field"><label>Multicast IPv4</label>' + switchHtml(!!((state.advNetwork || {}).MulticastIPv4), 'advNetwork.MulticastIPv4', { disabled: bridge }) + '</div>' +
+      '<div class="field"><label>Multicast IPv6</label>' + switchHtml(!!((state.advNetwork || {}).MulticastIPv6), 'advNetwork.MulticastIPv6', { disabled: bridge }) + '</div>' +
+      '<div class="field"><label>WAN 連接埠速度</label><select data-model="advNetwork.WANPortSpeed"' + dis + '>' +
         ['Auto', '100Mbps', '10Mbps'].map(function (o) { return '<option value="' + o + '"' + (((state.advNetwork || {}).WANPortSpeed || 'Auto') === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') +
       '</select></div>' +
       '</div>' +
-      '<div class="banner warn" style="margin-top:16px">變更 LAN IP 或子網路遮罩後，儲存可能會重新啟動網路服務，請先確認可用新 IP 連線。</div>' +
-      '<div class="card-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="save-lan">' + icon('save') + '儲存 LAN 設定</button></div>' +
+      (bridge
+        ? '<div class="banner" style="margin-top:16px">橋接 / AP 模式下 DHCP 與 NAT 由上游路由器處理；DIR-822 保留管理位址 <span class="mono">' + esc(currentLanIp()) + '</span> 與復原別名 <span class="mono">' + esc(currentRecoveryIp()) + '</span>。</div>'
+        : '<div class="banner warn" style="margin-top:16px">變更 LAN IP 或子網路遮罩後，儲存可能會重新啟動網路服務，請先確認可用新 IP 連線。</div>') +
+      '<div class="card-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="save-lan"' + dis + '>' + icon('save') + (bridge ? '橋接模式唯讀' : '儲存 LAN 設定') + '</button>' +
+      (bridge ? '<button class="btn" data-action="navigate" data-page="mode">' + icon('sliders') + '切換運作模式</button>' : '') + '</div>' +
       '</div></div>' +
       '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('info') + 'LAN 資訊</h3></div></div><div class="card-body">' +
       infoRows([
         ['LAN MAC', '<span class="mono">' + esc(rl.mac || '—') + '</span>'],
-        ['DHCP 狀態', rl.dhcp !== false ? '<span class="badge green">啟用</span>' : '<span class="badge amber">停用</span>'],
-        ['DHCP 範圍', '<span class="mono">' + esc(net.rangeStartFull || '—') + ' – ' + esc(net.rangeEndFull || '—') + '</span>'],
-        ['租約時間', esc(net.leaseTime || '10080') + ' 分鐘'],
+        ['運作模式', '<span class="badge ' + (bridge ? 'violet' : 'cyan') + '">' + esc(modeLabel()) + '</span>'],
+        ['DHCP 狀態', !bridge && rl.dhcp !== false ? '<span class="badge green">啟用</span>' : '<span class="badge amber">停用（由上游提供）</span>'],
+        ['DHCP 範圍', '<span class="mono">' + (bridge ? '—' : esc(net.rangeStartFull || '—') + ' – ' + esc(net.rangeEndFull || '—')) + '</span>'],
+        ['租約時間', (bridge ? '—' : esc(net.leaseTime || '10080') + ' 分鐘')],
+        ['復原管理位址', '<span class="mono">' + esc(currentRecoveryIp()) + '</span>'],
         ['訪客網段', '<span class="mono">' + esc((state.guestZone.ip || '192.168.7.1') + ' / ' + (state.guestZone.mask || '255.255.255.0')) + '</span>']
       ]) + '</div></div></div>';
 
-    html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('clock') + '靜態租約 / IP 保留</h3><p class="card-sub">透過 GetClientInfo / SetClientInfo 管理裝置的固定 IP</p></div>' +
-      '<button class="btn btn-sm" data-action="add-lease">' + icon('plus') + '新增保留</button></div>' +
+    html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('clock') + '靜態租約 / IP 保留</h3><p class="card-sub">' + (bridge ? '橋接模式下由上游 DHCP 管理；以下清單僅供檢視' : '透過 GetClientInfo / SetClientInfo 管理裝置的固定 IP') + '</p></div>' +
+      '<button class="btn btn-sm" data-action="add-lease"' + dis + '>' + icon('plus') + '新增保留</button></div>' +
       '<div class="card-body"><div class="table-wrap"><table class="table"><thead><tr><th>裝置</th><th>MAC</th><th>保留 IP</th><th>目前 IP</th><th style="text-align:right">操作</th></tr></thead><tbody>' +
       (leases.length ? leases.map(function (c) {
         return '<tr><td><strong>' + esc(c.nickname || c.deviceName || '裝置') + '</strong></td><td class="mono">' + esc(c.mac) + '</td><td class="mono">' + esc(c.reserveIP) + '</td><td class="mono">' + esc(c.ip || '—') + '</td>' +
-          '<td style="text-align:right"><button class="btn btn-sm btn-ghost" data-action="edit-client" data-index="' + state.clients.indexOf(c) + '">編輯</button> <button class="btn btn-sm btn-ghost" data-action="delete-lease" data-index="' + state.clients.indexOf(c) + '">' + icon('trash') + '</button></td></tr>';
+          '<td style="text-align:right"><button class="btn btn-sm btn-ghost" data-action="edit-client" data-index="' + state.clients.indexOf(c) + '"' + dis + '>編輯</button> <button class="btn btn-sm btn-ghost" data-action="delete-lease" data-index="' + state.clients.indexOf(c) + '"' + dis + '>' + icon('trash') + '</button></td></tr>';
       }).join('') : '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted,#94a3b8)">目前沒有設定靜態 IP 保留</td></tr>') +
       '</tbody></table></div></div></div></div>';
     return html;
@@ -2246,11 +2341,59 @@
     return html;
   }
 
+  /* ================= Operation mode ================= */
+  function renderMode() {
+    var m = state.modeInfo || {};
+    var bridge = isBridgeMode();
+    var ip = currentLanIp();
+    var mask = currentLanMask();
+    var rec = currentRecoveryIp();
+    var next = m.nextMode || (bridge ? 'router' : 'bridge');
+    var nextLabel = next === 'bridge' ? '橋接 / AP 模式' : '路由器模式';
+    var nextIp = next === 'bridge' ? (m.bridgeIp || '192.168.1.2') : (m.routerIp || '192.168.0.1');
+    var ready = !!m.switchReady && !!m.mode;
+    var reason = m.reason || '';
+    var html = '<div class="page">';
+    html += pageHead('運作模式', '完整且安全地切換路由器模式與橋接 / AP 模式', '<button class="btn" data-action="refresh">' + icon('refresh') + '重新整理</button>');
+    if (!m.mode) {
+      html += '<div class="banner warn">目前無法讀取路由器運作模式資訊，請先確認韌體已更新並重新整理頁面。</div>';
+    }
+    html += '<div class="grid cols-2"><div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('sliders') + '目前運作模式</h3><p class="card-sub">設定值與實際執行狀態</p></div></div><div class="card-body">' +
+      infoRows([
+        ['目前模式', '<span class="badge ' + (bridge ? 'violet' : 'blue') + '">' + esc(modeLabel()) + '</span>'],
+        ['設定布局', '<span class="mono">' + esc(m.mode || '—') + '</span>'],
+        ['執行中布局', '<span class="mono">' + esc(m.runtimeLayout || '—') + '</span>'],
+        ['無線模式', '<span class="mono">' + esc(m.wirelessMode || '—') + '</span>'],
+        ['NAT', m.natDisabled === '1' ? '<span class="badge amber">停用（橋接）</span>' : '<span class="badge green">啟用（路由器）</span>'],
+        ['管理位址', '<span class="mono">' + esc(ip) + ' / ' + esc(mask) + '</span>'],
+        ['回復 / 備援位址', '<span class="mono">' + esc(rec) + '</span>'],
+        ['WAN 連接埠', bridge ? 'LAN / ETH-1（橋接至上游）' : 'ETHERNET WAN / ETH-3']
+      ]) + '</div></div>' +
+      '<div class="card"><div class="card-head"><div><h3 class="card-title">' + icon('shield') + '切換至' + esc(nextLabel) + '</h3><p class="card-sub">切換前會驗證必要設定，避免裝置失聯</p></div></div><div class="card-body">' +
+      '<div class="banner ' + (ready ? 'violet' : 'warn') + '">' +
+      (ready ? '必要設定驗證通過，可以安全切換。' : '暫時無法切換：' + esc(reason || '必要設定尚未就緒')) +
+      '</div>' +
+      '<p style="margin-top:12px">' + (next === 'bridge'
+        ? '切換後 DIR-822 將成為橋接 / AP：WAN 埠作為 uplink 連接上游路由器，管理位址改為 <strong>' + esc(nextIp) + '/24</strong>，並保留回復位址 <strong>192.168.0.50</strong>（USB 網路卡 192.168.0.250）。'
+        : '切換後 DIR-822 將回到路由器模式：LAN 管理位址改為 <strong>' + esc(nextIp) + '/24</strong>，WAN 埠（ETH-3）恢復路由器 WAN 設定，LAN DHCP 與 NAT 重新啟用。') +
+      '</p>' +
+      '<p style="margin-top:8px">Wi-Fi 設定、LAN/WAN 設定、靜態租約、連接埠轉送與 QoS 會保留；裝置會重新開機約 60–120 秒。</p>' +
+      '<div class="card-actions" style="margin-top:16px"><button class="btn btn-primary" data-action="mode-switch" data-mode="' + esc(next) + '" ' + (ready ? '' : 'disabled') + '>' + icon('sliders') + '切換至' + esc(nextLabel) + '</button></div>' +
+      '<p class="traffic-hint" style="margin-top:10px">切換完成後管理位址會變更為 http://' + esc(nextIp) + '/likej/ ，若目前頁面中斷請改用新位址連線。</p>' +
+      '</div></div></div>';
+    html += '<div class="card" style="margin-top:16px"><div class="card-head"><div><h3 class="card-title">' + icon('info') + '模式差異與連線方式</h3></div></div><div class="card-body">' +
+      '<div class="banner">橋接 / AP 模式：由上游路由器（例如 Xiaomi AX3000T）提供 DHCP、閘道與網際網路，DIR-822 的 Wi-Fi 與 LAN 用戶端會取得上游網段；本機 DHCP 停用，管理頁唯讀。<br>路由器模式：DIR-822 自行管理 LAN 網段與 DHCP，WAN 埠依 WAN 設定連線。</div>' +
+      '<p style="margin-top:10px">回復位址：橋接模式使用 <span class="mono">192.168.0.50/24</span>；路由器模式使用 <span class="mono">192.168.0.1/24</span>。</p></div></div>';
+    html += '</div>';
+    return html;
+  }
+
   /* ================= Render / Nav ================= */
   var RENDERERS = {
     dashboard: renderDashboard,
     clients: renderClients,
     internet: renderInternet,
+    mode: renderMode,
     wifi: renderWifi,
     lan: renderLan,
     forwarding: renderForwarding,
@@ -2669,6 +2812,10 @@
   }
 
   async function saveLan(btn, skipConfirm) {
+    if (isBridgeMode()) {
+      toast('橋接 / AP 模式下 LAN 與 DHCP 為唯讀；請先到「運作模式」切換回路由器模式再修改。', 'error');
+      return;
+    }
     var n = state.network;
     var rl = state.routerLan;
     if (!ipValid(n.ip) || !ipValid(n.mask)) { toast('LAN IP 或子網路遮罩格式不正確', 'error'); return; }
@@ -2988,6 +3135,90 @@
     }
   }
 
+  function openModeSwitchModal(target) {
+    var t = target === 'bridge' ? 'bridge' : (target === 'router' ? 'router' : '');
+    if (!t) { toast('不支援的模式', 'error'); return; }
+    var m = state.modeInfo || {};
+    if (!m.switchReady) { toast('目前無法切換：' + (m.reason || '必要設定尚未就緒'), 'error'); return; }
+    var toBridge = t === 'bridge';
+    var newIp = toBridge ? (m.bridgeIp || '192.168.1.2') : (m.routerIp || '192.168.0.1');
+    var rec = toBridge ? '192.168.0.50' : newIp;
+    var title = toBridge ? '切換至橋接 / AP 模式' : '切換至路由器模式';
+    var body = '<div class="modal-body">' +
+      '<div class="banner warn"><strong>切換後裝置會重新開機（約 60–120 秒）。</strong><br>' +
+      (toBridge ? 'DIR-822 會將 WAN 埠設為 uplink 橋接，LAN 與 Wi-Fi 用戶端改由上游路由器提供 DHCP。' : 'DIR-822 會恢復 LAN DHCP 與 NAT，WAN 埠改依 WAN 設定連線。') + '</div>' +
+      '<div style="margin-top:12px">' +
+      infoRows([
+        ['新模式', toBridge ? '橋接 / AP 模式' : '路由器模式'],
+        ['切換後管理位址', '<span class="mono">' + esc(newIp) + '/24</span>'],
+        ['回復 / 備援位址', '<span class="mono">' + esc(rec) + '</span>'],
+        ['保留設定', 'Wi-Fi、LAN/WAN、靜態租約、連接埠轉送、QoS']
+      ]) + '</div>' +
+      '<p class="traffic-hint" style="margin-top:10px">請確認切換後可改用 http://' + esc(newIp) + '/likej/ 連線；若是橋接模式，也可使用 USB 網路卡 192.168.0.250 連線 192.168.0.50。</p>' +
+      '</div><div class="modal-foot"><button type="button" class="btn btn-ghost" data-action="close-modal">取消</button><button type="button" class="btn btn-primary" data-action="confirm-mode-switch" data-mode="' + t + '">' + icon('sliders') + '確認切換並重新開機</button></div>';
+    openModal(title, '此操作會完整寫入設定並重新啟動路由器', body);
+  }
+
+  async function doModeSwitch(target, btn) {
+    if (target !== 'bridge' && target !== 'router') { toast('不支援的模式', 'error'); return; }
+    if (btn) busy(btn, true, '切換設定中…');
+    try {
+      var raw = await apiCall('mode_set', target);
+      var res = parseStatus(raw);
+      if (res.scheduled !== '1') {
+        var msg = res.error === 'invalid_mode' ? '模式參數不正確' : ('切換失敗：' + String(raw).replace(/\s+/g, ' ').slice(0, 200));
+        toast(msg, 'error');
+        if (btn) busy(btn, false);
+        return;
+      }
+      var polled = false;
+      for (var attempt = 0; attempt < 30; attempt++) {
+        await delay(200);
+        var resultRaw = await apiCall('mode_result');
+        var rr = parseStatus(resultRaw);
+        if (rr.ok === '1' || rr.error) { res = rr; polled = true; break; }
+      }
+      if (!polled) {
+        toast('切換指令已送出，但尚未取得結果，請稍後重新整理確認', 'error');
+        if (btn) busy(btn, false);
+        return;
+      }
+      if (res.ok !== '1') {
+        var errMsg = res.error === 'validation_failed' ? ('必要設定驗證失敗：' + (res.reason || '未知原因')) :
+          res.error === 'dbsave_failed' ? '設定持久化失敗，已取消切換' :
+          res.error === 'invalid_mode' ? '模式參數不正確' : ('切換失敗：' + JSON.stringify(res).slice(0, 200));
+        toast(errMsg, 'error');
+        if (btn) busy(btn, false);
+        return;
+      }
+      var newMode = res.mode || target;
+      var toBridge = newMode === 'bridge';
+      var unchanged = res.unchanged === '1';
+      var newIp = res.new_ip || (toBridge ? '192.168.1.2' : '192.168.0.1');
+      var rec = res.recovery_ip || (toBridge ? '192.168.0.50' : newIp);
+      addEvent('已送出模式切換：' + (toBridge ? '橋接 / AP 模式' : '路由器模式') + '（' + (unchanged ? '無需重啟' : '重新開機中') + '）', 'warn');
+      if (unchanged) {
+        closeModal();
+        toast('目前已是' + (toBridge ? '橋接 / AP 模式' : '路由器模式'), 'ok');
+        await refreshPage();
+        return;
+      }
+      modalRoot.innerHTML = '<div class="modal"><div class="modal-head"><div><h3>已開始切換並重新開機</h3><p>設定已完整寫入，裝置正在重新啟動，約需 60–120 秒。</p></div></div><div class="modal-body">' +
+        '<div class="banner violet">請稍候再連線新的管理位址：<strong><a href="http://' + esc(newIp) + '/likej/" target="_blank" rel="noopener">http://' + esc(newIp) + '/likej/</a></strong></div>' +
+        '<div style="margin-top:12px">' + infoRows([
+          ['新模式', toBridge ? '橋接 / AP 模式' : '路由器模式'],
+          ['新管理位址', '<span class="mono">' + esc(newIp) + '/24</span>'],
+          ['回復 / 備援位址', '<span class="mono">' + esc(rec) + (toBridge ? '（USB 網路卡 192.168.0.250）' : '') + '</span>']
+        ]) + '</div>' +
+        '<p class="traffic-hint" style="margin-top:10px">若新位址暫時無法開啟，請等待約 2 分鐘後重新整理；路由器模式的 WAN 連線也會重新協商。</p>' +
+        '</div><div class="modal-foot"><button class="btn btn-primary" data-action="close-modal">知道了</button></div></div>';
+      modalRoot.classList.add('open');
+    } catch (e) {
+      toast('模式切換失敗：' + (e.message || e), 'error');
+      if (btn) busy(btn, false);
+    }
+  }
+
   function openRebootModal() {
     openModal('重新開機', '路由器將中斷所有連線並重新啟動，約需 20–60 秒。', '<div class="modal-body"><div class="banner warn">確定要立即重新啟動路由器嗎？重新啟動期間管理頁面會暫時無法連線。</div></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" data-action="close-modal">取消</button><button class="btn btn-danger" data-action="confirm-reboot">' + icon('reboot') + '重新開機</button></div>');
@@ -3015,7 +3246,7 @@
       '</div></div><div class="modal-foot"><button type="button" class="btn btn-ghost" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">' + icon('plus') + '新增</button></div></form>');
   }
   function openAddFirewall() {
-    var lanIp = String((state.network && state.network.ip) || '192.168.0.1');
+    var lanIp = currentLanIp();
     var prefix = lanIp.split('.').slice(0, 3).join('.');
     openModal('新增防火牆規則', '建立 IPv4 自訂規則（儲存時會送出完整規則清單）', '<form data-form="add-firewall"><div class="modal-body"><div class="form-grid">' +
       '<div class="field span-2"><label>規則名稱</label><input name="name" maxlength="32" required></div>' +
@@ -3155,6 +3386,8 @@
     if (action === 'close-modal') { closeModal(); return; }
     if (action === 'refresh') { refreshPage(); return; }
     if (action === 'reset-traffic') { state.trafficMon = newTrafficMon(); updateTrafficUI(); if (state.page === 'clients') startTrafficPolling(); toast('裝置流量累計已重設', 'success'); return; }
+    if (action === 'mode-switch') { openModeSwitchModal(el.getAttribute('data-mode')); return; }
+    if (action === 'confirm-mode-switch') { await doModeSwitch(el.getAttribute('data-mode'), el); return; }
     if (action === 'reboot') { openRebootModal(); return; }
     if (action === 'confirm-reboot') { doReboot(el); return; }
     if (action === 'logout') {
@@ -3325,6 +3558,11 @@
     var el = ev.target;
     if (el && el.matches && el.matches('[data-model]')) {
       var model = el.getAttribute('data-model');
+      if (isBridgeMode() && /^(network|routerLan|advNetwork)\./.test(model)) {
+        toast('橋接 / AP 模式下 LAN 設定為唯讀', 'error');
+        renderPage();
+        return;
+      }
       var val = el.type === 'checkbox' ? el.checked : el.value;
       setPath(model, val);
       if (model.indexOf('forwarding.') === 0) {

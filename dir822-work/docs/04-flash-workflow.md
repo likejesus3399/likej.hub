@@ -30,47 +30,34 @@
 - mtd1 寫入後：<code>md5(custom_fixed.seama + b'\xff' * (0x780000 - len(seama)))</code>
 - 找出目前 mtd1 舊 MD5、燒錄後預期新 MD5，方便 flash.log 驗證
 
-## 5. 透過 CVE 上傳與 detached 刷機
+## 5. 透過本機 HTTP 伺服器 + telnet detached 刷機（v16–v19 實測）
 
-> 絕對不要用 telnet session 直接刷機；連線中斷會中止寫入，先前曾因此進入 emergency mode。
+> 絕對不要用 telnet session 前景刷機；連線中斷會中止寫入。v16–v19 成功方式：在 PC 啟動本機 HTTP 伺服器（192.168.0.250:8000）供路由器 wget 下載 firmware 與 flash script，再由 telnet 以 detached 子程序啟動刷機。
 
-<code>dlink_run.py</code> 位置：
+### 5.1 啟動本機 HTTP 伺服器
 
-<code>C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py</code>
+Python <code>ThreadingHTTPServer(('0.0.0.0', 8000), SimpleHTTPRequestHandler)</code> 提供 <code>extracted/custom_fixed.seama</code> 與 <code>flash_body_v4.sh</code>；路由器需可連到 PC 的 <code>192.168.0.250:8000</code>（PC USB NIC 固定 192.168.0.250/24；Windows 防火牆需允許區網 8000 連線）。可參考臨時腳本 <code>C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\run_flash_v19.py</code>（依裝置目前 IP 調整 telnet host 與 firmware URL）。
 
-### 5.1 上傳檔案與腳本
+### 5.2 上傳韌體與腳本並驗證 MD5
 
-建立 <code>extracted/up_vN.sh</code>：
+telnet 登入後執行：
 
 ~~~sh
-echo UPLOAD_START
-rm -f /var/firmware.seama
-wget -q -O /var/firmware.seama http://192.168.0.250:8000/F/custom_fixed.seama
-wget -q -O /var/run/doflash.sh http://192.168.0.250:8000/F/flash_body_v2.sh
+rm -f /var/firmware.seama /var/run/doflash.sh /var/run/flash.log
+wget -O /var/firmware.seama http://192.168.0.250:8000/custom_fixed.seama
+wget -O /var/run/doflash.sh http://192.168.0.250:8000/flash_body_v4.sh
 ls -l /var/firmware.seama /var/run/doflash.sh
 /usr/sbin/openssl md5 /var/firmware.seama
-echo UPLOAD_END
 ~~~
 
-執行：
+確認 <code>/var/firmware.seama</code> MD5 等於本機 <code>custom_fixed.seama</code>。
 
-~~~powershell
-py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --script 'G:\impl\likej.hub\dir822-work\extracted\up_vN.sh' --serve-dir 'G:\impl\likej.hub\dir822-work\extracted' --timeout 25 --chunks 12
-~~~
+### 5.3 啟動 detached 刷機
 
-確認路由器 <code>/var/firmware.seama</code> 的 MD5 等於本機 <code>custom_fixed.seama</code>。
-
-### 5.2 啟動 detached 背景刷機
-
-~~~powershell
-py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "(sh /var/run/doflash.sh > /var/run/flash.log 2>&1 < /dev/null &); echo LAUNCHED" --timeout 8 --chunks 2
-~~~
-
-看到 LAUNCHED 後等待約 135–140 秒（fwupdater 實測約 104–106 秒 + 檢查）。
-
-<code>flash_body_v2.sh</code> 內容：
+<code>flash_body_v4.sh</code> 必須以數值 trap 開頭，否則 SSH/telnet 連線中斷時腳本會被 SIGHUP 殺掉：
 
 ~~~sh
+trap '' 1 2 15
 echo START
 /usr/sbin/openssl md5 /var/firmware.seama
 /usr/sbin/openssl md5 /dev/mtdblock/1
@@ -84,36 +71,32 @@ sync
 echo DONE
 ~~~
 
-### 5.3 讀取 flash.log
+啟動 detached 子程序（不要前景執行）：
 
-~~~powershell
-py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "cat /var/run/flash.log" --timeout 30 --chunks 16
+~~~sh
+(sh /var/run/doflash.sh > /var/run/flash.log 2>&1 < /dev/null &)
+echo LAUNCHED
 ~~~
 
-預期會看到：
+等待約 135–145 秒後讀取 <code>/var/run/flash.log</code> 與 <code>/usr/sbin/openssl md5 /dev/mtdblock/1</code>：
 
-- START
-- firmware.seama MD5 與本機一致
-- 舊的 mtdblock/1 MD5
-- FWUPDATER: about to write 6869088 bytes data to /dev/mtdblock/1
-- FWUPDATER: cost 約 104–106 seconds
-- 可能出現 <code>fwupdate: unable to read SEAMA header!</code> 與 FWRC=1：這是原廠 fwupdater 讀回檢查的已知怪癖，不代表寫入失敗
-- 檢查寫入後 mtdblock/1 MD5 應等於預期值
-- cmp 可能出現 EOF on /var/firmware.seama（因 mtd1 0x780000 大於 SEAMA 0x68d060），CMPRC=1 可忽略
-- 最後必須有 DONE
+- 預期看到 <code>FWUPDATER: about to write 6869088 bytes ...</code> 與 <code>cost 約 104–106 seconds</code>
+- <code>fwupdate: unable to read SEAMA header!</code>／<code>FWRC=1</code> 為尾端 0xff padding 的已知現象，不代表寫入失敗
+- <code>cmp: EOF on /var/firmware.seama</code>／<code>CMPRC=1</code> 可忽略
+- <code>sync: not found</code> 為此韌體缺 applet，無害
+- 最後必須有 <code>DONE</code>，且 mtdblock/1 MD5 等於本機預期值
 
-刷完後 fwupdater 不會自動重開機，UI 暫時仍是舊版本（rootfs 已改變但執行中掛載未更新）。
+### 5.4 重開機並驗證
 
-### 5.4 重開機
+telnet 執行 <code>/sbin/reboot</code> 後請讓連線維持約 5 秒再關閉（只送命令立刻斷線有時不會重開）。等待裝置重新啟動（實測橋接約 35–50 秒、路由器約 75–110 秒），確認 telnet／HTTP 與 LikeJ 狀態：
 
-~~~powershell
-py -3 'C:\Users\likejesus\AppData\Local\Temp\opencode\dlink\dlink_run.py' --cmd "(/bin/reboot >/dev/null 2>&1 &); echo REBOOTING" --timeout 8 --chunks 2
+~~~sh
+/usr/sbin/openssl md5 /etc/scripts/likej_mode.sh
+cat /var/run/likej_mode_status
 ~~~
-
-CVE 連線可能回報 <code>[TIMEOUT waiting for DONE]</code>，屬正常。若使用 <code>reboot</code> 後程序仍存活且 uptime 未歸零，代表 PATH 找不到指令；請改用 <code>/bin/reboot</code>（腳本內容為寫入 <code>/proc/system_reset</code>）。等待約 55–70 秒後驗證新版本。
 
 ## 6. 為什麼不能用 telnet 直接刷
 
 - telnet 前景執行 <code>fwupdater</code> 時，工具連線若逾時或結束，shell 中斷可能讓寫入未完成
 - 先前曾因而開機掉入 emergency mode，最後靠明文 wrapper 救回
-- CVE 啟動 <code>(... &amp;)</code> detached 子程序，寫入過程獨立於 CVE 連線，可安全等待
+- 以 <code>(... &amp;)</code> detached 子程序啟動，並在腳本開頭加 <code>trap '' 1 2 15</code>；寫入過程獨立於 telnet 連線，可安全等待

@@ -119,3 +119,39 @@ public sealed record DeviceLimit(
 {
     public bool Limited => DownloadKbps > 0 || UploadKbps > 0;
 }
+
+/// <summary>LikeJ 韌體的運作模式狀態（路由器／橋接 AP）。</summary>
+public sealed record RouterModeInfo(
+    string Mode,
+    string RuntimeLayout,
+    string WirelessMode,
+    bool NatDisabled,
+    string Ip,
+    string Mask,
+    int Prefix,
+    string RouterIp,
+    string BridgeIp,
+    string RecoveryIp,
+    string NextMode,
+    bool SwitchReady,
+    string Reason)
+{
+    public bool IsBridge => string.Equals(Mode, "bridge", StringComparison.OrdinalIgnoreCase);
+
+    public string ModeLabel => IsBridge ? "橋接／AP 模式" : "路由器模式";
+
+    public string NextModeLabel =>
+        string.Equals(NextMode, "router", StringComparison.OrdinalIgnoreCase)
+            ? "路由器模式" : "橋接／AP 模式";
+}
+
+/// <summary>切換運作模式的結果。Scheduled 表示指令已排入路由器背景佇列。</summary>
+public sealed record RouterModeSwitchResult(
+    bool Ok,
+    string Error,
+    bool Scheduled,
+    bool RebootRequired,
+    string Mode,
+    string NewIp,
+    string RecoveryIp,
+    string Reason);

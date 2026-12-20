@@ -16,7 +16,7 @@ public sealed class DlinkDir822Provider : IRouterProvider
         RouterFeature.MacFilterWrite | RouterFeature.Restart | RouterFeature.WanRedial |
         RouterFeature.PortForwarding | RouterFeature.DhcpReservation |
         RouterFeature.ScheduledReboot | RouterFeature.Qos | RouterFeature.Wps |
-        RouterFeature.Pause;
+        RouterFeature.Pause | RouterFeature.ModeSwitch;
 
     /// <summary>
     /// 讀取 Wi-Fi 設定（密碼解密後僅供顯示 QR Code；不支援寫入密碼）。
@@ -279,4 +279,122 @@ public sealed class DlinkDir822Provider : IRouterProvider
         Action<string>? report = null,
         CancellationToken ct = default) =>
         RouterAdmin.WaitUntilOnlineAsync(config, timeout, report, ct);
+
+    // ------------------------------------------------------------------ 運作模式（LikeJ 韌體）
+
+    public async Task<RouterModeInfo?> LoadModeAsync(
+        RouterConfig config, CancellationToken ct = default)
+    {
+        try
+        {
+            var session = await DlinkHnap.LoginAsync(config.Url, config.User, config.Password, ct);
+            var raw = await DlinkHnap.LikeJApiGetAsync(config.Url, session, "action=mode", ct);
+            var map = ParseKeyValues(raw);
+            if (Kv(map, "ok") != "1" && Kv(map, "error") == "status_pending")
+            {
+                await Task.Delay(400, ct);
+                raw = await DlinkHnap.LikeJApiGetAsync(config.Url, session, "action=mode", ct);
+                map = ParseKeyValues(raw);
+            }
+            if (Kv(map, "ok") != "1") return null;
+
+            var mode = Kv(map, "mode");
+            if (mode.Length == 0) return null;
+            var prefix = int.TryParse(Kv(map, "prefix"), out var parsedPrefix) ? parsedPrefix : 24;
+            return new RouterModeInfo(
+                mode,
+                Kv(map, "runtime_layout"),
+                Kv(map, "wirelessmode"),
+                Kv(map, "nat_disabled") == "1",
+                Kv(map, "ip"),
+                Kv(map, "mask"),
+                prefix,
+                Kv(map, "router_ip"),
+                Kv(map, "bridge_ip"),
+                Kv(map, "recovery_ip"),
+                Kv(map, "next_mode"),
+                Kv(map, "switch_ready") == "1",
+                Kv(map, "reason"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<RouterModeSwitchResult> SwitchModeAsync(
+        RouterConfig config, string targetMode, CancellationToken ct = default)
+    {
+        if (targetMode != "router" && targetMode != "bridge")
+            return new RouterModeSwitchResult(false, "無效的運作模式。", false, false, "", "", "", "");
+
+        try
+        {
+            var session = await DlinkHnap.LoginAsync(config.Url, config.User, config.Password, ct);
+            var raw = await DlinkHnap.LikeJApiGetAsync(
+                config.Url, session, "action=mode_set&target=" + Uri.EscapeDataString(targetMode), ct);
+            var map = ParseKeyValues(raw);
+            if (Kv(map, "scheduled") != "1")
+                return new RouterModeSwitchResult(
+                    false, DescribeModeError(map), false, false, "", "", "", Kv(map, "reason"));
+
+            for (var i = 0; i < 40; i++)
+            {
+                await Task.Delay(250, ct);
+                var resultText = await DlinkHnap.LikeJApiGetAsync(
+                    config.Url, session, "action=mode_result", ct);
+                var result = ParseKeyValues(resultText);
+                if (!result.TryGetValue("ok", out var ok)) continue;
+
+                if (ok == "1")
+                {
+                    return new RouterModeSwitchResult(
+                        true, "", true, Kv(result, "reboot") == "1",
+                        Kv(result, "mode"), Kv(result, "new_ip"), Kv(result, "recovery_ip"), "");
+                }
+                return new RouterModeSwitchResult(
+                    false, DescribeModeError(result), true, false, "", "", "", Kv(result, "reason"));
+            }
+            return new RouterModeSwitchResult(
+                false, "切換指令已送出，但路由器尚未回覆結果；請稍後重新整理確認。",
+                true, false, targetMode, "", "", "");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new RouterModeSwitchResult(false, "切換模式失敗：" + ex.Message, false, false, "", "", "", "");
+        }
+    }
+
+    private static Dictionary<string, string> ParseKeyValues(string text)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawLine in text.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            var eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            map[line[..eq].Trim()] = line[(eq + 1)..].Trim();
+        }
+        return map;
+    }
+
+    private static string Kv(Dictionary<string, string> map, string key) =>
+        map.TryGetValue(key, out var value) ? value : "";
+
+    private static string DescribeModeError(Dictionary<string, string> map)
+    {
+        var error = Kv(map, "error");
+        var reason = Kv(map, "reason");
+        var suffix = reason.Length > 0 ? "（" + reason + "）" : "";
+        return error switch
+        {
+            "validation_failed" => "路由器組態不完整，無法安全切換模式" + suffix,
+            "dbsave_failed" => "寫入設定失敗，請確認路由器狀態後再試。",
+            "invalid_mode" => "無效的運作模式。",
+            "status_pending" => "路由器正在準備狀態，請稍後再試。",
+            _ => error.Length > 0
+                ? "切換模式失敗：" + error + suffix
+                : "路由器拒絕切換運作模式。",
+        };
+    }
 }

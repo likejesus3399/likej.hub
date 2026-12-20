@@ -1,5 +1,33 @@
 #!/bin/sh
 cmd="$1"
+if [ "$cmd" = "mode" ]; then
+  if [ -s /var/run/likej_mode_status ]; then
+    cat /var/run/likej_mode_status
+  else
+    echo "ok=0"
+    echo "error=status_pending"
+  fi
+  exit 0
+fi
+if [ "$cmd" = "mode_result" ]; then
+  cat /var/run/likej_mode_result 2>/dev/null
+  exit 0
+fi
+if [ "$cmd" = "mode_set" ]; then
+  target=`cat /var/run/likej_req 2>/dev/null | tr -cd 'a-z'`
+  if [ "$target" != "router" ] && [ "$target" != "bridge" ]; then
+    echo "ok=0"
+    echo "error=invalid_mode"
+    exit 0
+  fi
+  rm -f /var/run/likej_mode_result /var/run/likej_mode_result.tmp /var/run/likej_mode_req.tmp
+  echo "$target" > /var/run/likej_mode_req.tmp
+  mv /var/run/likej_mode_req.tmp /var/run/likej_mode_req
+  echo "ok=1"
+  echo "scheduled=1"
+  echo "target=$target"
+  exit 0
+fi
 if [ "$cmd" = "traffic" ]; then
   awk '{print}' /proc/net/ip_conntrack 2>/dev/null || awk '{print}' /proc/net/nf_conntrack 2>/dev/null
   exit 0

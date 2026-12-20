@@ -337,6 +337,28 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     /// <summary>由程式修改 LAN IP／DHCP 範圍。</summary>
     public bool CanManageLan => _provider.Features.HasFlag(RouterFeature.LanWrite);
 
+    private RouterModeInfo? _modeInfo;
+
+    /// <summary>LikeJ 韌體目前的運作模式狀態（路由器／橋接 AP）。</summary>
+    public RouterModeInfo? ModeInfo
+    {
+        get => _modeInfo;
+        private set
+        {
+            if (!Set(ref _modeInfo, value)) return;
+            OnPropertyChanged(nameof(CanSwitchMode));
+            OnPropertyChanged(nameof(IsBridgeMode));
+            OnPropertyChanged(nameof(ModeSwitchButtonText));
+            UpdateLanModeRow();
+        }
+    }
+
+    public bool ShowModeSwitch => _provider.Features.HasFlag(RouterFeature.ModeSwitch);
+    public bool CanSwitchMode => ShowModeSwitch && _modeInfo is { SwitchReady: true };
+    public bool IsBridgeMode => _modeInfo?.IsBridge == true;
+    public string ModeSwitchButtonText =>
+        _modeInfo is null ? "切換模式" : (_modeInfo.IsBridge ? "切換為路由器模式" : "切換為橋接模式");
+
     /// <summary>流量整形（總頻寬、Wi-Fi／有線優先權、個別裝置限速）。</summary>
     public bool CanManageQos => _provider.Features.HasFlag(RouterFeature.Qos);
 
@@ -380,6 +402,34 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             settings.Ip + "/" + settings.Mask + "　DHCP " + settings.DhcpStart + "+" + settings.DhcpLimit +
             "　租約 " + settings.LeaseTime, error);
         return error;
+    }
+
+    public async Task LoadModeAsync()
+    {
+        if (!ShowModeSwitch)
+        {
+            ModeInfo = null;
+            return;
+        }
+        try
+        {
+            ModeInfo = await _provider.LoadModeAsync(Config);
+        }
+        catch
+        {
+            // 模式狀態查詢失敗不影響主畫面
+        }
+    }
+
+    public async Task<RouterModeSwitchResult> SwitchModeAsync(string targetMode)
+    {
+        if (!ShowModeSwitch)
+            return new RouterModeSwitchResult(false, "這台路由器不支援由程式切換運作模式。", false, false, "", "", "", "");
+        var result = await _provider.SwitchModeAsync(Config, targetMode);
+        var targetLabel = targetMode == "bridge" ? "橋接／AP 模式" : "路由器模式";
+        Audit("切換運作模式", "切換為" + targetLabel,
+            result.Ok ? null : (string.IsNullOrWhiteSpace(result.Error) ? "切換失敗" : result.Error));
+        return result;
     }
 
     public Task<QosSettings?> LoadQosSettingsAsync() => _provider.LoadQosSettingsAsync(Config);
@@ -838,6 +888,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
         _wifiQrAttempted = false;
         WifiQrs.Clear();
         OnPropertyChanged(nameof(HasWifiQrs));
+        ModeInfo = null;
         NetLog.SetSource(SyslogHub.SourceOf(config));
         var provider = RouterProviders.Resolve(config);
         if (!ReferenceEquals(provider, _provider))
@@ -857,6 +908,8 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(ClientTrafficNote));
             OnPropertyChanged(nameof(CanManageWifi));
             OnPropertyChanged(nameof(CanManageLan));
+            OnPropertyChanged(nameof(ShowModeSwitch));
+            OnPropertyChanged(nameof(CanSwitchMode));
             OnPropertyChanged(nameof(CanManageQos));
             OnPropertyChanged(nameof(CanManagePause));
             OnPropertyChanged(nameof(CanManageWps));
@@ -926,6 +979,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             // 但它們沒有取消權杖，所以要自己跟逾時賽跑，否則某個查詢卡住時
             // IsLoading 會一直掛著，整個畫面看起來像當掉。
             var extras = new List<Task> { LoadStatusAsync() };
+            if (ShowModeSwitch) extras.Add(LoadModeAsync());
             if (CanManagePorts) extras.Add(LoadPortRulesAsync());
             if (CanManageWebFilter) extras.Add(LoadWebFilterAsync());
             if (CanManageSchedule) extras.Add(LoadRebootScheduleAsync());
@@ -1432,6 +1486,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             ("子網路遮罩", info.Mask),
             ("DHCP", info.Dhcp ? "開啟" : "關閉"),
             ("MAC", info.RouterMac));
+        UpdateLanModeRow();
         WifiBands.Clear();
         if (info.Radios.Count == 0)
         {
@@ -2424,6 +2479,21 @@ public sealed class RouterViewModel : INotifyPropertyChanged
         }
     }
 
+    private void UpdateLanModeRow()
+    {
+        for (int i = LanDetailItems.Count - 1; i >= 0; i--)
+        {
+            if (LanDetailItems[i].Label == "運作模式") LanDetailItems.RemoveAt(i);
+        }
+        if (_modeInfo is not { } info) return;
+        var value = info.ModeLabel;
+        if (!string.IsNullOrWhiteSpace(info.Ip))
+            value += "　" + info.Ip + "/" + info.Prefix;
+        if (info.IsBridge && !string.IsNullOrWhiteSpace(info.RecoveryIp))
+            value += "　復原 " + info.RecoveryIp;
+        LanDetailItems.Add(new KvItem("運作模式", value));
+    }
+
     public string ReservedIpFor(string mac)
     {
         return (!string.IsNullOrWhiteSpace(mac) && _reserved.TryGetValue(mac, out var value)) ? value ?? "" : "";
@@ -2567,6 +2637,10 @@ public sealed class RouterViewModel : INotifyPropertyChanged
         if (features.HasFlag(RouterFeature.ScheduledReboot))
         {
             list.Add("定時重啟");
+        }
+        if (features.HasFlag(RouterFeature.ModeSwitch))
+        {
+            list.Add("運作模式切換");
         }
         return string.Join(" · ", list);
     }

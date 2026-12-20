@@ -235,6 +235,160 @@
                 </Grid>
             </Button>
         </DataTemplate>
+        <!-- 裝置分頁的單一裝置列：同名群組與單台裝置共用同一個範本。 -->
+        <DataTemplate x:Key="ClientRowTemplate">
+            <Button Style="{StaticResource DeviceRowButton}"
+                    Click="Client_Click"
+                    ToolTip="{Binding Tooltip}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Ellipse Width="9" Height="9"
+                             Fill="{Binding Accent}"
+                             VerticalAlignment="Top"
+                             Margin="2,6,14,0" />
+
+                    <StackPanel Grid.Column="1">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding DisplayName}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding NameBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="340" />
+                            <Border Background="{StaticResource CyanFaintBrush}"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding ShowSelf, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="本機" FontSize="11" Foreground="{StaticResource CyanBrush}" />
+                            </Border>
+                            <Border Background="{StaticResource RedFaintBrush}"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="已封鎖" FontSize="11" Foreground="{StaticResource RedBrush}" />
+                            </Border>
+                            <Border Background="{Binding TypeBg}"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding ShowType, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding TypeText}" FontSize="11" Foreground="{Binding TypeBrush}" />
+                            </Border>
+                            <Border Background="{StaticResource AmberFaintBrush}"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsRandomMac, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="隨機 MAC" FontSize="11" Foreground="{StaticResource AmberBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Detail}"
+                                   Style="{StaticResource MonoText}"
+                                   Margin="0,5,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding LastSeenText}"
+                                   FontSize="10.5"
+                                   Foreground="{StaticResource TextDimBrush}"
+                                   Margin="0,3,0,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding ShowLastSeen, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StatusText}"
+                                   FontSize="12"
+                                   Foreground="{Binding StatusBrush}"
+                                   HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding SpeedText}"
+                                   Style="{StaticResource MonoText}"
+                                   FontSize="11"
+                                   Margin="0,4,0,0"
+                                   HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding RateText}"
+                                   Style="{StaticResource MonoText}"
+                                   FontSize="10.5"
+                                   Foreground="{StaticResource CyanBrush}"
+                                   Margin="0,3,0,0"
+                                   HorizontalAlignment="Right"
+                                   Visibility="{Binding HasRate, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding TrafficText}"
+                                   Style="{StaticResource MonoText}"
+                                   FontSize="10.5"
+                                   Foreground="{StaticResource TextDimBrush}"
+                                   Margin="0,3,0,0"
+                                   HorizontalAlignment="Right"
+                                   Visibility="{Binding HasTraffic, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="刪除離線裝置"
+                                Style="{StaticResource GhostButton}"
+                                Padding="8,3"
+                                FontSize="10.5"
+                                Margin="0,5,0,0"
+                                HorizontalAlignment="Right"
+                                Click="DeleteOfflineDevice_Click"
+                                Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}"
+                                ToolTip="從本機裝置清單刪除這台離線裝置的紀錄" />
+                    </StackPanel>
+                </Grid>
+            </Button>
+        </DataTemplate>
+        <!-- 同名群組：兩台以上框在一起，一台時直接顯示裝置列。 -->
+        <DataTemplate x:Key="ClientGroupTemplate">
+            <Grid>
+                <ContentPresenter Content="{Binding FirstRow}"
+                                  ContentTemplate="{StaticResource ClientRowTemplate}"
+                                  Visibility="{Binding IsSingle, Converter={StaticResource BoolToVis}}" />
+                <Border Visibility="{Binding IsGroup, Converter={StaticResource BoolToVis}}"
+                        Background="{StaticResource InputBrush}"
+                        BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="1"
+                        CornerRadius="13"
+                        Padding="10,10,4,2"
+                        Margin="0,0,6,10">
+                    <StackPanel>
+                        <Grid Margin="3,0,8,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Background="{StaticResource CyanFaintBrush}"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="同名群組" FontSize="11" Foreground="{StaticResource CyanBrush}" />
+                            </Border>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding Title}"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Margin="8,0,8,0"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="2"
+                                    Background="{StaticResource AmberFaintBrush}"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{StaticResource AmberBrush}" />
+                            </Border>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Rows}"
+                                      ItemTemplate="{StaticResource ClientRowTemplate}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DataTemplate>
     </Window.Resources>
 
     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource BgBrush}">
@@ -739,107 +893,8 @@
                                         </Grid.ColumnDefinitions>
 
                                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                            <ItemsControl ItemsSource="{Binding Clients}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Style="{StaticResource DeviceRowButton}"
-                                                                Click="Client_Click"
-                                                                ToolTip="{Binding Tooltip}">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-
-                                                                <Ellipse Width="9" Height="9"
-                                                                         Fill="{Binding Accent}"
-                                                                         VerticalAlignment="Top"
-                                                                         Margin="2,6,14,0" />
-
-                                                                <StackPanel Grid.Column="1">
-                                                                    <StackPanel Orientation="Horizontal">
-                                                                        <TextBlock Text="{Binding DisplayName}"
-                                                                                   FontSize="14"
-                                                                                   FontWeight="SemiBold"
-                                                                                   Foreground="{Binding NameBrush}"
-                                                                                   TextTrimming="CharacterEllipsis"
-                                                                                   MaxWidth="340" />
-                                                                        <Border Background="{StaticResource CyanFaintBrush}"
-                                                                                CornerRadius="4"
-                                                                                Padding="6,2"
-                                                                                Margin="8,0,0,0"
-                                                                                VerticalAlignment="Center"
-                                                                                Visibility="{Binding ShowSelf, Converter={StaticResource BoolToVis}}">
-                                                                            <TextBlock Text="本機" FontSize="11" Foreground="{StaticResource CyanBrush}" />
-                                                                        </Border>
-                                                                        <Border Background="{StaticResource RedFaintBrush}"
-                                                                                CornerRadius="4"
-                                                                                Padding="6,2"
-                                                                                Margin="6,0,0,0"
-                                                                                VerticalAlignment="Center"
-                                                                                Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVis}}">
-                                                                            <TextBlock Text="已封鎖" FontSize="11" Foreground="{StaticResource RedBrush}" />
-                                                                        </Border>
-                                                                        <Border Background="{Binding TypeBg}"
-                                                                                CornerRadius="4"
-                                                                                Padding="6,2"
-                                                                                Margin="6,0,0,0"
-                                                                                VerticalAlignment="Center"
-                                                                                Visibility="{Binding ShowType, Converter={StaticResource BoolToVis}}">
-                                                                            <TextBlock Text="{Binding TypeText}" FontSize="11" Foreground="{Binding TypeBrush}" />
-                                                                        </Border>
-                                                                        <Border Background="{StaticResource AmberFaintBrush}"
-                                                                                CornerRadius="4"
-                                                                                Padding="6,2"
-                                                                                Margin="6,0,0,0"
-                                                                                VerticalAlignment="Center"
-                                                                                Visibility="{Binding IsRandomMac, Converter={StaticResource BoolToVis}}">
-                                                                            <TextBlock Text="隨機 MAC" FontSize="11" Foreground="{StaticResource AmberBrush}" />
-                                                                        </Border>
-                                                                    </StackPanel>
-                                                                    <TextBlock Text="{Binding Detail}"
-                                                                               Style="{StaticResource MonoText}"
-                                                                               Margin="0,5,0,0"
-                                                                               TextTrimming="CharacterEllipsis" />
-                                                                    <TextBlock Text="{Binding LastSeenText}"
-                                                                               FontSize="10.5"
-                                                                               Foreground="{StaticResource TextDimBrush}"
-                                                                               Margin="0,3,0,0"
-                                                                               TextTrimming="CharacterEllipsis"
-                                                                               Visibility="{Binding ShowLastSeen, Converter={StaticResource BoolToVis}}" />
-                                                                </StackPanel>
-
-                                                                <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding StatusText}"
-                                                                               FontSize="12"
-                                                                               Foreground="{Binding StatusBrush}"
-                                                                               HorizontalAlignment="Right" />
-                                                                    <TextBlock Text="{Binding SpeedText}"
-                                                                               Style="{StaticResource MonoText}"
-                                                                               FontSize="11"
-                                                                               Margin="0,4,0,0"
-                                                                               HorizontalAlignment="Right" />
-                                                                    <TextBlock Text="{Binding RateText}"
-                                                                               Style="{StaticResource MonoText}"
-                                                                               FontSize="10.5"
-                                                                               Foreground="{StaticResource CyanBrush}"
-                                                                               Margin="0,3,0,0"
-                                                                               HorizontalAlignment="Right"
-                                                                               Visibility="{Binding HasRate, Converter={StaticResource BoolToVis}}" />
-                                                                    <TextBlock Text="{Binding TrafficText}"
-                                                                               Style="{StaticResource MonoText}"
-                                                                               FontSize="10.5"
-                                                                               Foreground="{StaticResource TextDimBrush}"
-                                                                               Margin="0,3,0,0"
-                                                                               HorizontalAlignment="Right"
-                                                                               Visibility="{Binding HasTraffic, Converter={StaticResource BoolToVis}}" />
-                                                                </StackPanel>
-                                                            </Grid>
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                            <ItemsControl ItemsSource="{Binding ClientGroups}"
+                                                          ItemTemplate="{StaticResource ClientGroupTemplate}" />
                                         </ScrollViewer>
 
                                         <Border Grid.Column="2" Style="{StaticResource Card}">

@@ -21,6 +21,7 @@ public static class RouterPaths
 
     public static string NetworkLogDir(string? routerId) => Path.Combine(ScopeDir(routerId), "netlog");
     public static string OutageFile(string? routerId) => Path.Combine(ScopeDir(routerId), "outages.json");
+    public static string RemovedDevicesFile(string? routerId) => Path.Combine(ScopeDir(routerId), "removed_devices.json");
     public static string MacFilterBackupFile(string? routerId) => Path.Combine(ScopeDir(routerId), "macfilter_backup.json");
     public static string PortForwardBackupFile(string? routerId) => Path.Combine(ScopeDir(routerId), "portforward_backup.json");
     public static string WebFilterBackupFile(string? routerId) => Path.Combine(ScopeDir(routerId), "webfilter_backup.json");

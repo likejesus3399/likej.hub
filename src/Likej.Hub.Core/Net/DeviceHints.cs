@@ -41,6 +41,23 @@ public static class DeviceHints
 
     private sealed record Probe(int? Ttl, HashSet<int> Ports, string Ptr);
 
+    /// <summary>刪除單一 MAC 的裝置辨識快取，之後重新上線會重新探測。</summary>
+    public static async Task ForgetAsync(string mac)
+    {
+        var key = (mac ?? "").Trim().ToLowerInvariant();
+        if (key.Length == 0) return;
+        await Gate.WaitAsync();
+        try
+        {
+            Load();
+            if (Cache.Remove(key)) Save();
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
     public static async Task<Dictionary<string, DeviceHint>> HintsForAsync(
         IReadOnlyList<RouterClient> clients, CancellationToken ct = default,
         IReadOnlyDictionary<string, string>? dhcpVendors = null)

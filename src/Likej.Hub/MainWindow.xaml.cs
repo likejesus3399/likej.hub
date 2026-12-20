@@ -554,6 +554,29 @@ public partial class MainWindow : Window
         new DeviceDetailWindow(row, history, _vm) { Owner = this }.ShowDialog();
     }
 
+    private async void DeleteOfflineDevice_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { DataContext: ClientRowVm row }) return;
+        if (row.Client.Online)
+        {
+            AppDialog.Info(this, "無法刪除", "「" + row.DisplayName + "」目前在線，請等待離線後再刪除。");
+            return;
+        }
+
+        var confirmed = AppDialog.Confirm(
+            this,
+            "刪除離線裝置",
+            "要從本機裝置清單刪除「" + row.DisplayName + "」（" + row.Client.Mac + "）嗎？\n" +
+            "會清除這台裝置的本機上下線紀錄與辨識資料，但不會改動路由器設定。\n" +
+            "如果裝置之後重新上線，會再次出現在清單。",
+            "刪除");
+        if (!confirmed) return;
+
+        var error = await _vm.DeleteOfflineDeviceAsync(row.Client.Mac);
+        if (!string.IsNullOrEmpty(error)) AppDialog.Error(this, "無法刪除裝置", error);
+    }
+
     private void QosSettings_Click(object sender, RoutedEventArgs e)
     {
         if (!_vm.CanManageQos) return;

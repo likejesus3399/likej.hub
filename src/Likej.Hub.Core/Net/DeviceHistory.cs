@@ -73,6 +73,8 @@ public static class DeviceHistory
             foreach (var (raw, online) in states)
             {
                 var mac = RouterPaths.DeviceKey(routerId, raw);
+                // 使用者已從本機清單刪除的離線裝置：不要再寫回它的歷史。
+                if (!online && RemovedDevices.Contains(routerId, raw)) continue;
                 var ip = ips is not null && ips.TryGetValue(raw, out var seen) ? (seen ?? "").Trim() : "";
                 var isWireless = false;
                 var hasWireless = wireless is not null && wireless.TryGetValue(raw, out isWireless);
@@ -139,6 +141,18 @@ public static class DeviceHistory
                 }
             }
             if (changed) Save();
+        }
+    }
+
+    /// <summary>刪除單一裝置的本機上線／離線歷史；回傳是否真的有刪到資料。</summary>
+    public static bool Forget(string mac, string? routerId = null)
+    {
+        lock (Gate)
+        {
+            EnsureLoaded();
+            if (!Records.Remove(RouterPaths.DeviceKey(routerId, mac))) return false;
+            Save();
+            return true;
         }
     }
 

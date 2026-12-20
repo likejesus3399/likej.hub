@@ -48,6 +48,7 @@ public sealed class ClientRowVm : INotifyPropertyChanged
     public Brush StatusBrush { get; private set; } = UiTheme.TextDim;
     public bool ShowSelf { get; private set; }
     public bool IsBlocked => _blocked;
+    public bool CanDelete => !_client.Online && !ShowSelf;
     public bool IsReserved => _reservedIp.Length > 0;
     public string ReservedIp => _reservedIp;
     public bool ShowType { get; private set; }

@@ -20,6 +20,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     private RouterStatus? _status;
     private HashSet<string> _prevMacs = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _prevNames = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _removedOffline = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _isLoading;
     private bool _hasData;
@@ -113,6 +114,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     public RouterViewModel(RouterConfig config, SyslogHub hub)
     {
         Config = config;
+        ReloadRemovedDevices();
         NetLog = new NetworkLogViewModel(config, hub);
         _provider = RouterProviders.Resolve(config);
         _linkIntervalSeconds = AppSettingsStore.Load().LinkPingSeconds;
@@ -216,6 +218,9 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     private Brush _rebootStatusBrush = UiTheme.TextDim;
 
     public ObservableCollection<ClientRowVm> Clients { get; } = new();
+
+    /// <summary>裝置分頁用：同名裝置群組，一台時直接顯示裝置列。</summary>
+    public ObservableCollection<ClientGroupVm> ClientGroups { get; } = new();
 
     /// <summary>Wi-Fi 頁的裝置列；和「裝置」頁用同一種資料列，點下去也能開詳細資料。</summary>
     public ObservableCollection<ClientRowVm> WifiClients { get; } = new();
@@ -883,6 +888,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     public void SetConfig(RouterConfig config)
     {
         Config = config;
+        ReloadRemovedDevices();
         _wifiQrEpoch++;
         _wifiSettings = null;
         _wifiQrAttempted = false;
@@ -1415,11 +1421,42 @@ public sealed class RouterViewModel : INotifyPropertyChanged
         return image;
     }
 
-    private void Apply(RouterSnapshot snapshot)
-    {
-        var info = snapshot.Info;
-        _info = info;
+    private void ReloadRemovedDevices() => _removedOffline = RemovedDevices.All(Config.Id);
 
+    private void SaveRemovedDevices() => RemovedDevices.Save(Config.Id, _removedOffline);
+
+    /// <summary>
+    /// 把使用者刪除過的離線裝置從清單過濾掉；同一台之後重新上線就自動解除隱藏。
+    /// 只影響本機清單，路由器上的租約與設定完全不動。
+    /// </summary>
+    private void FilterRemovedClients(RouterInfo info)
+    {
+        if (_removedOffline.Count == 0) return;
+        var all = info.Clients;
+        var kept = new List<RouterClient>(all.Count);
+        var listChanged = false;
+        var setChanged = false;
+        foreach (var client in all)
+        {
+            var mac = (client.Mac ?? "").Trim().ToLowerInvariant();
+            if (mac.Length > 0 && _removedOffline.Contains(mac))
+            {
+                if (!client.Online)
+                {
+                    listChanged = true;
+                    continue;
+                }
+                _removedOffline.Remove(mac);
+                setChanged = true;
+            }
+            kept.Add(client);
+        }
+        if (listChanged) info.Clients = kept;
+        if (setChanged) SaveRemovedDevices();
+    }
+
+    private void ApplyClientState(RouterInfo info)
+    {
         DeviceIps.Clear();
         foreach (var client in info.Clients
                      .Where(c => !string.IsNullOrWhiteSpace(c.Ip))
@@ -1442,6 +1479,18 @@ public sealed class RouterViewModel : INotifyPropertyChanged
         ClientSummary = info.Clients.Count + " 台裝置 · Wi-Fi " + wifi + " · 有線 " + wired +
                         (offline > 0 ? " · 離線 " + offline : "");
         OverviewDeviceCount = info.Clients.Count + " 台（上線 " + online + "）";
+        UpdateClients(info);
+        SyncWifiRows(info.Clients);
+        NetLog.UpdateRoster(info.Clients);
+        UpdateRecentEvents(info);
+    }
+
+    private void Apply(RouterSnapshot snapshot)
+    {
+        var info = snapshot.Info;
+        FilterRemovedClients(info);
+        _info = info;
+
         var ssids = info.Radios.Select(r => r.Ssid).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
         SsidLine = ssids.Length > 0
             ? string.Join(" · ", ssids)
@@ -1453,9 +1502,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         UpdateWiredClientRates(info);
-        UpdateClients(info);
-        NetLog.UpdateRoster(info.Clients);
-        UpdateRecentEvents(info);
+        ApplyClientState(info);
         Fill(ConnectionItems,
             ("WAN", info.WanIp),
             ("狀態", StateText(info.WanState)),
@@ -1511,7 +1558,6 @@ public sealed class RouterViewModel : INotifyPropertyChanged
         }
 
         RebuildWifiQrs();
-        SyncWifiRows(info.Clients);
 
         FilterItems.Clear();
         FilterItems.Add(new KvItem("狀態", info.FilterEnabled ? "開啟" : "關閉"));
@@ -2213,8 +2259,88 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     /// 不重新建立物件：已開啟的裝置詳細視窗抓著的是同一個物件，
     /// 才會跟著每 3 秒的輪詢更新，而不是停在開啟那一刻的狀態。
     /// </summary>
-    private void UpdateClients(RouterInfo info) =>
+    private void UpdateClients(RouterInfo info)
+    {
         SyncRows(Clients, info.Clients, info.SelfIp);
+        SyncClientGroups();
+    }
+
+    /// <summary>
+    /// 依顯示名稱（忽略大小寫與前後空白）把裝置分組；沿用既有群組與列物件，
+    /// 只在順序或成員真的變動時才操作集合，避免每次輪詢都讓畫面閃動。
+    /// </summary>
+    private void SyncClientGroups()
+    {
+        var wanted = new List<(string Key, string Title, List<ClientRowVm> Rows)>();
+        var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in Clients)
+        {
+            var title = (row.DisplayName ?? "").Trim();
+            if (title.Length == 0) title = "未命名裝置";
+            var key = title.ToLowerInvariant();
+            if (!index.TryGetValue(key, out var at))
+            {
+                at = wanted.Count;
+                index[key] = at;
+                wanted.Add((key, title, new List<ClientRowVm>()));
+            }
+            wanted[at].Rows.Add(row);
+        }
+
+        var existing = new Dictionary<string, ClientGroupVm>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in ClientGroups) existing.TryAdd(group.Key, group);
+        var keep = wanted.Select(w => w.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var i = ClientGroups.Count - 1; i >= 0; i--)
+        {
+            if (!keep.Contains(ClientGroups[i].Key)) ClientGroups.RemoveAt(i);
+        }
+
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var (key, title, rows) = wanted[i];
+            if (!existing.TryGetValue(key, out var group))
+            {
+                group = new ClientGroupVm(key, title);
+                existing[key] = group;
+            }
+            group.SetRows(rows, title);
+            var at = ClientGroups.IndexOf(group);
+            if (at < 0) ClientGroups.Insert(Math.Min(i, ClientGroups.Count), group);
+            else if (at != i) ClientGroups.Move(at, i);
+        }
+    }
+
+    /// <summary>
+    /// 從本機裝置清單刪除一台離線裝置：記住 MAC 不再顯示，清除本機歷史與辨識快取。
+    /// 路由器設定不動；若之後重新上線會自動解除並再次出現。成功回傳 null。
+    /// </summary>
+    public async Task<string?> DeleteOfflineDeviceAsync(string mac)
+    {
+        if (_info is null) return "尚無裝置資料。";
+        var key = (mac ?? "").Trim().ToLowerInvariant();
+        if (key.Length == 0) return "找不到這台裝置。";
+        var client = _info.Clients.FirstOrDefault(c =>
+            string.Equals((c.Mac ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase));
+        if (client is null) return "找不到這台裝置。";
+        if (client.Online) return "裝置目前在線，請等待離線後再刪除。";
+        if (!string.IsNullOrWhiteSpace(_info.SelfIp) &&
+            string.Equals(client.Ip, _info.SelfIp, StringComparison.OrdinalIgnoreCase))
+            return "不能刪除本機。";
+
+        _removedOffline.Add(key);
+        SaveRemovedDevices();
+        DeviceHistory.Forget(key, Config.Id);
+        _clientTraffic.Remove(key);
+        _clientRates.Remove(key);
+        _clientTrafficLive.Remove(key);
+        _wiredTraffic.Remove(key);
+        _info.Clients = _info.Clients
+            .Where(c => !string.Equals((c.Mac ?? "").Trim(), key, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        ApplyClientState(_info);
+        await DeviceHints.ForgetAsync(key);
+        return null;
+    }
 
     /// <summary>
     /// Wi-Fi 清單是「裝置清單的無線子集」。這裡刻意共用同一批資料列物件，

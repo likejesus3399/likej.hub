@@ -1233,7 +1233,18 @@ public sealed class OpenWrtProvider : IRouterProvider
                 .GroupBy(c => c.Mac.ToLowerInvariant())
                 .ToDictionary(g => g.Key, g => g.First().Wireless),
             clients.ToDictionary(
-                c => c.Mac.ToLowerInvariant(), c => c.Name, StringComparer.OrdinalIgnoreCase));
+                c => c.Mac.ToLowerInvariant(), c => c.Name, StringComparer.OrdinalIgnoreCase),
+            clients
+                .Where(c => c.Online && c.Wireless)
+                .GroupBy(c => c.Mac.ToLowerInvariant())
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var c = g.First();
+                        return (Ssid: c.Ssid, Band: c.Band, WifiGen: c.WifiGen);
+                    },
+                    StringComparer.OrdinalIgnoreCase));
 
         var presences = clients.ToDictionary(
             c => c.Mac, c => DeviceHistory.Of(c.Mac, routerId), StringComparer.OrdinalIgnoreCase);
@@ -1265,6 +1276,9 @@ public sealed class OpenWrtProvider : IRouterProvider
                 // 在線但沒有無線站位不代表有線：手機重連、換頻段時 ARP 還在、
                 // assoclist 還沒回來，以前這裡會寫成 false，之後一直顯示「有線」。
                 LastWireless = c.Wireless ? true : presence?.LastWireless,
+                LastSsid = presence?.LastSsid ?? "",
+                LastBand = presence?.LastBand ?? "",
+                LastWifiGen = presence?.LastWifiGen ?? "",
             };
         }).ToList();
     }

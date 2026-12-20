@@ -119,24 +119,39 @@ public sealed class ClientRowVm : INotifyPropertyChanged
         // 在線但這一輪沒有無線站位資料（剛重連、隨機 MAC 換過、掃描空窗）不代表有線：
         // 只要以前確認過是 Wi-Fi 就還算 Wi-Fi，不能標成有線。
         var looksWifi = c.Wireless || c.LastWireless == true || _lastWifi == true;
+        // 離線時路由器通常不再回報 SSID／頻段，改用裝置歷程記下的最後一次 Wi-Fi 資訊。
+        var lastBand = c.LastBand.Length > 0 ? c.LastBand : c.Band;
+        var lastSsid = c.LastSsid.Length > 0 ? c.LastSsid : c.Ssid;
+        var lastGen = c.LastWifiGen.Length > 0 ? c.LastWifiGen : c.WifiGen;
         ConnectionKind = c.Online
             ? looksWifi
                 ? "Wi-Fi" + (c.Wireless && c.Band.Length > 0 ? " " + c.Band : "")
                 : "有線"
             : wasWifi switch
             {
-                true => "上次 Wi-Fi",
+                true => lastBand.Length > 0 ? "上次 Wi-Fi " + lastBand : "上次 Wi-Fi",
                 false => "上次有線",
                 _ => "未知",
             };
-        // 詳情頁把 SSID 與世代講清楚；只有確認目前在這個 AP 上才有意義，
-        // 剛重連、關聯清單空窗時不要拿舊資料充數。
-        if (!c.Online) ConnectionDetail = ConnectionKind;
+        // 把 SSID、頻段與世代講清楚；線上只看路由器這輪確認的資料，
+        // 離線則顯示最後一次在線上確認過的連線資訊。
+        if (!c.Online)
+        {
+            if (wasWifi == true)
+            {
+                var bits = new List<string> { "上次 Wi-Fi" };
+                if (lastBand.Length > 0) bits.Add(BandLabel(lastBand));
+                if (lastSsid.Length > 0) bits.Add(lastSsid);
+                if (lastGen.Length > 0) bits.Add(lastGen);
+                ConnectionDetail = string.Join(" · ", bits);
+            }
+            else ConnectionDetail = ConnectionKind;
+        }
         else if (!c.Wireless) ConnectionDetail = ConnectionKind;
         else
         {
             var bits = new List<string> { "Wi-Fi" };
-            if (c.Band.Length > 0) bits.Add(c.Band == "5G" ? "5 GHz" : "2.4 GHz");
+            if (c.Band.Length > 0) bits.Add(BandLabel(c.Band));
             if (c.Ssid.Length > 0) bits.Add(c.Ssid);
             if (c.WifiGen.Length > 0) bits.Add(c.WifiGen);
             ConnectionDetail = string.Join(" · ", bits);
@@ -146,7 +161,8 @@ public sealed class ClientRowVm : INotifyPropertyChanged
         var tail = (string.IsNullOrWhiteSpace(osText) ? "" : " · " + osText) +
                    (IsReserved ? " · 固定 " + _reservedIp : "");
         HeaderDetail = ipText + " · " + c.Mac + tail;
-        Detail = ipText + " · " + c.Mac + " · " + ConnectionKind + tail;
+        var kindSummary = !c.Online && wasWifi == true ? ConnectionDetail : ConnectionKind;
+        Detail = ipText + " · " + c.Mac + " · " + kindSummary + tail;
         StatusText = _blocked
             ? "已封鎖"
             : !c.Online
@@ -211,6 +227,10 @@ public sealed class ClientRowVm : INotifyPropertyChanged
                 ? "昨天 " + local.ToString("HH:mm")
                 : local.ToString("MM/dd HH:mm");
     }
+
+    private static string BandLabel(string band) =>
+        band.Equals("5G", StringComparison.OrdinalIgnoreCase) ? "5 GHz" :
+        band.Equals("2.4G", StringComparison.OrdinalIgnoreCase) ? "2.4 GHz" : band;
 
     /// <summary>MAC 第一個位元組的 bit 1 代表「本機管理」（隨機／私人位址）。</summary>
     private static bool IsLocallyAdministered(string mac)

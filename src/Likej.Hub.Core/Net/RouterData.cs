@@ -237,7 +237,18 @@ public static class RouterData
             card.Id,
             baseClients
                 .GroupBy(c => c.Mac.ToLowerInvariant())
-                .ToDictionary(g => g.Key, g => g.First().Wireless));
+                .ToDictionary(g => g.Key, g => g.First().Wireless),
+            wifi: baseClients
+                .Where(c => c.Online && c.Wireless)
+                .GroupBy(c => c.Mac.ToLowerInvariant())
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var c = g.First();
+                        return (Ssid: c.Ssid, Band: c.Band, WifiGen: c.WifiGen);
+                    },
+                    StringComparer.OrdinalIgnoreCase));
 
         var hints = await DeviceHints.HintsForAsync(baseClients, ct);
         var clients = baseClients.Select(c =>
@@ -249,6 +260,9 @@ public static class RouterData
                 LastOnline = presence?.LastOnline ?? 0,
                 LastOffline = presence?.LastOffline ?? 0,
                 LastWireless = c.Wireless ? true : presence?.LastWireless,
+                LastSsid = presence?.LastSsid ?? "",
+                LastBand = presence?.LastBand ?? "",
+                LastWifiGen = presence?.LastWifiGen ?? "",
             };
 
             if (!hints.TryGetValue(c.Mac.ToLowerInvariant(), out var h)) return row;

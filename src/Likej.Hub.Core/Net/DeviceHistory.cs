@@ -36,6 +36,11 @@ public static class DeviceHistory
         /// </summary>
         public string LastName { get; set; } = "";
 
+        /// <summary>最後一次在線上確認到的 Wi-Fi 名稱、頻段與世代；離線時仍可顯示。</summary>
+        public string LastSsid { get; set; } = "";
+        public string LastBand { get; set; } = "";
+        public string LastWifiGen { get; set; } = "";
+
         public List<PresenceEvent> Events { get; set; } = new();
     }
 
@@ -62,7 +67,8 @@ public static class DeviceHistory
         IReadOnlyDictionary<string, string>? ips = null,
         string? routerId = null,
         IReadOnlyDictionary<string, bool>? wireless = null,
-        IReadOnlyDictionary<string, string>? names = null)
+        IReadOnlyDictionary<string, string>? names = null,
+        IReadOnlyDictionary<string, (string Ssid, string Band, string WifiGen)>? wifi = null)
     {
         if (states.Count == 0) return;
         lock (Gate)
@@ -128,14 +134,39 @@ public static class DeviceHistory
                     }
                 }
 
+                var target = Records[mac];
+
                 // 名稱只留非空的（新裝置第一次上線也要記）。
                 if (names is not null && names.TryGetValue(raw, out var seenName))
                 {
                     seenName = seenName.Trim();
-                    var target = Records[mac];
                     if (seenName.Length > 0 && target.LastName != seenName)
                     {
                         target.LastName = seenName;
+                        changed = true;
+                    }
+                }
+
+                // 只在線上確認是 Wi-Fi 時更新，離線後沿用最後一次連線的 SSID／頻段／世代。
+                if (wifi is not null && online && hasWireless && isWireless &&
+                    wifi.TryGetValue(raw, out var seenWifi))
+                {
+                    var ssid = (seenWifi.Ssid ?? "").Trim();
+                    var band = (seenWifi.Band ?? "").Trim();
+                    var gen = (seenWifi.WifiGen ?? "").Trim();
+                    if (ssid.Length > 0 && target.LastSsid != ssid)
+                    {
+                        target.LastSsid = ssid;
+                        changed = true;
+                    }
+                    if (band.Length > 0 && target.LastBand != band)
+                    {
+                        target.LastBand = band;
+                        changed = true;
+                    }
+                    if (gen.Length > 0 && target.LastWifiGen != gen)
+                    {
+                        target.LastWifiGen = gen;
                         changed = true;
                     }
                 }
@@ -163,7 +194,8 @@ public static class DeviceHistory
             EnsureLoaded();
             if (!Records.TryGetValue(RouterPaths.DeviceKey(routerId, mac), out var rec)) return null;
             return new DevicePresence(rec.Online, rec.Since, rec.Events.ToList(), rec.Baseline, rec.LastIp,
-                rec.LastWireless, rec.EverWireless, rec.LastName);
+                rec.LastWireless, rec.EverWireless, rec.LastName,
+                rec.LastSsid, rec.LastBand, rec.LastWifiGen);
         }
     }
 

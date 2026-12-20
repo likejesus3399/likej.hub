@@ -25,7 +25,10 @@ public sealed record RouterClient(
     string DhcpOptions = "",
     string Ssid = "",
     string Band = "",
-    string WifiGen = "")
+    string WifiGen = "",
+    string LastSsid = "",
+    string LastBand = "",
+    string LastWifiGen = "")
 {
     public string BestName =>
         !string.IsNullOrWhiteSpace(Name) ? Name :
@@ -158,7 +161,10 @@ public sealed record DevicePresence(
     bool Online, long Since, IReadOnlyList<PresenceEvent> Events, bool Baseline, string LastIp = "",
     bool? LastWireless = null,
     bool EverWireless = false,
-    string LastName = "")
+    string LastName = "",
+    string LastSsid = "",
+    string LastBand = "",
+    string LastWifiGen = "")
 {
     /// <summary>最後一次被觀察到上線的時間（毫秒）。</summary>
     public long LastOnline => Events.Where(x => x.Online).Select(x => x.Time).DefaultIfEmpty(0).Max();

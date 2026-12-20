@@ -1,5 +1,5 @@
 #!/bin/sh
-# likej.hub 流量整形（HTB + IFB）
+# likej.hub 流量整形（HTB；上傳 mark + fw、下載 HTB 掛在 LAN 橋接介面）
 #   apply   套用設定（失敗會明確回報，不再靜默假成功）
 #   clear   全部拆除
 #   status  顯示目前 qdisc/class（第一行 version=… 供程式比對版本）
@@ -16,11 +16,27 @@
 #       option up   '5000'        # 上傳上限 kbit（0 = 不限）
 #       option down '10000'       # 下載上限 kbit
 #       option prio '1'
+#
+# v6 修正 NAT 後分類不到的問題：
+#   - 上傳：pppoe-wan egress 看到的是 SNAT 後的 WAN 來源 IP，原本用 LAN IP 比對
+#     永遠不會命中。改由 nftables prerouting（DNAT/SNAT 之前）依來源 IP 設定
+#     meta mark，WAN egress 再用 tc fw filter 依 mark 分類。
+#   - 下載：WAN ingress/IFB 看到的是 DNAT 前的公網目的 IP，原本用 LAN IP 比對
+#     也永遠不會命中。改把 HTB 根節點掛在 LAN 橋接介面（br-lan）egress，封包
+#     已完成 DNAT 且仍是送往 LAN 用戶端的原始流量，再以目的 IP 分類。
+#   - Wi-Fi／有線池與個別裝置限速都套用同一套分類；未列出的流量落在預設 1:30。
 
-VERSION="5"
+VERSION="6"
 WANDEV=pppoe-wan
-IFBDEV=ifb0
+IFBDEV=ifb0  # 僅用來清除舊版 v5 留下的 IFB qdisc
 LEASES=/tmp/dhcp.leases
+ARP=/proc/net/arp
+HOSTFILE=/tmp/likej_qos_hosts
+NFT=/usr/sbin/nft
+[ -x "$NFT" ] || NFT=nft
+
+LANDEV=$(uci -q get network.lan.device 2>/dev/null)
+[ -z "$LANDEV" ] && LANDEV=br-lan
 
 cfg() { uci -q get "likej_qos.$1" 2>/dev/null; }
 num() { echo "$1" | grep -q '^[0-9][0-9]*$' && echo "$1"; }
@@ -44,15 +60,31 @@ wifi_devs() {
 	done
 }
 
+# 目前在 OpenWrt Wi-Fi 介面上關聯的用戶端 MAC（小寫）。
+wifi_macs() {
+	for dev in $(wifi_devs); do
+		iw dev "$dev" station dump 2>/dev/null | awk '/^Station /{print tolower($2)}'
+	done
+}
+
 lease_ip() {
 	[ -r "$LEASES" ] || return 0
 	awk -v m="$1" 'tolower($2)==tolower(m) { print $3; exit }' "$LEASES" 2>/dev/null
 }
 
-wifi_ips() {
-	for dev in $(wifi_devs); do
-		iw dev "$dev" station dump 2>/dev/null | awk '/^Station /{print $2}'
-	done
+arp_ip_by_mac() {
+	[ -r "$ARP" ] || return 0
+	awk -v m="$1" 'NR>1 && $3 ~ /^0x2/ && tolower($4)==tolower(m) { print $1; exit }' "$ARP" 2>/dev/null
+}
+
+# 已知 LAN 用戶端：輸出「IP 池類別(10 Wi-Fi / 11 有線) MAC」。
+# DHCP 租約與 ARP 都取，後者覆蓋前者；沒出現在清單中的來源 IP 走預設類別 1:30。
+host_pairs() {
+		w=$(wifi_macs | tr '\n' ' ')
+		{
+			[ -r "$LEASES" ] && awk 'NF>=3 { print $3, tolower($2) }' "$LEASES" 2>/dev/null
+			[ -r "$ARP" ] && awk 'NR>1 && $3 ~ /^0x2/ && $4 != "00:00:00:00:00:00" { print $1, tolower($4) }' "$ARP" 2>/dev/null
+		} | awk -v w="$w" 'BEGIN { n=split(w,a," "); for (i=1;i<=n;i++) if (a[i] != "") wm[a[i]]=1 } NF==2 { mac[$1]=$2 } END { for (ip in mac) print ip, ((mac[ip] in wm) ? 10 : 11), mac[ip] }'
 }
 
 # 建立根 qdisc；回傳 0 = 成功或不需要，1 = 應該成功卻失敗（呼叫端要中止並回報）。
@@ -67,7 +99,7 @@ build_root() {
 		echo "無法在 $dev 建立速率上限 ${total}kbit" >&2
 		return 1
 	fi
-	def=$(( total / 2 )); [ "$def" -lt 100 ] && def=100
+	def=$(( total / 2 )); [ "$def" -lt 100 ] && def=100; [ "$def" -gt "$total" ] && def=$total
 	tc class add dev "$dev" parent 1:1 classid 1:30 htb rate "${def}kbit" ceil "${total}kbit" prio 3 quantum 1500 2>/dev/null
 	return 0
 }
@@ -78,16 +110,48 @@ add_class() {
 		|| tc class change dev "$dev" parent 1:1 classid "1:${cid}" htb rate "${rate}kbit" ceil "${ceil}kbit" prio "$prio" quantum 1500 2>/dev/null
 }
 
+add_pool_classes() {
+	dev="$1"; total="$2"; wprio="$3"; lprio="$4"
+	wrate=$(( total / 3 )); [ "$wrate" -lt 100 ] && wrate=100; [ "$wrate" -gt "$total" ] && wrate=$total
+	lrate=$(( total / 3 )); [ "$lrate" -lt 100 ] && lrate=100; [ "$lrate" -gt "$total" ] && lrate=$total
+	add_class "$dev" 10 "$wrate" "$total" "$wprio"
+	add_class "$dev" 11 "$lrate" "$total" "$lprio"
+}
+
 add_filter() {
 	dev="$1"; dir="$2"; ip="$3"; cid="$4"; pref="$5"
 	tc filter add dev "$dev" parent 1: protocol ip pref "$pref" u32 match ip "$dir" "${ip}/32" flowid "1:${cid}" 2>/dev/null
+}
+
+add_fw_filter() {
+	dev="$1"; cid="$2"; pref="$3"
+	tc filter add dev "$dev" parent 1: protocol ip pref "$pref" handle "$cid" fw flowid "1:${cid}" 2>/dev/null
+}
+
+setup_nft() {
+	"$NFT" delete table inet likej_qos 2>/dev/null
+	"$NFT" add table inet likej_qos 2>/dev/null || return 1
+	"$NFT" add chain inet likej_qos prerouting '{ type filter hook prerouting priority mangle; policy accept; }' 2>/dev/null || return 1
+	while read ip cid mac; do
+		[ -n "$ip" ] || continue
+		"$NFT" add rule inet likej_qos prerouting ip saddr "$ip" meta mark set "$cid" 2>/dev/null || return 1
+	done < "$HOSTFILE"
+	return 0
+}
+
+add_upload_override() {
+	ip="$1"; cid="$2"
+	"$NFT" add rule inet likej_qos prerouting ip saddr "$ip" meta mark set "$cid" 2>/dev/null
 }
 
 clear_all() {
 	tc qdisc del dev "$WANDEV" root 2>/dev/null
 	tc qdisc del dev "$WANDEV" ingress 2>/dev/null
 	tc qdisc del dev "$IFBDEV" root 2>/dev/null
+	tc qdisc del dev "$LANDEV" root 2>/dev/null
 	for d in $(wifi_devs); do tc qdisc del dev "$d" root 2>/dev/null; done
+	"$NFT" delete table inet likej_qos 2>/dev/null
+	rm -f "$HOSTFILE"
 	return 0
 }
 
@@ -99,7 +163,7 @@ shape_ok() {
 }
 
 # 整形完之後確認 WAN 介面本身還在、還有 IPv4 位址。
-# 刻意不去 ping 8.8.8.8：外網斷線（ISP／數據機問題）不該讓原本可用的限速被拆掉，
+# 刻意不去 ping 8.8.8.8：外網斷線（ISP／數據機問題）不該把原本可用的限速被拆掉，
 # 而路由器 ping 自己一定成功、看不出任何問題，也不能當健康檢查。
 wan_ok() {
 	ip link show "$WANDEV" >/dev/null 2>&1 || return 1
@@ -130,83 +194,71 @@ apply_all() {
 	lan_prio=$(num "$(settings_get lan_prio)"); [ -z "$lan_prio" ] && lan_prio=2
 
 	clear_all
-
+	host_pairs > "$HOSTFILE"
 	shaped=""
 
-	# --- 下載：WAN ingress 轉到 IFB，在 IFB egress 依目的 IP 分類 ---
+	# --- 下載：HTB 掛在 LAN 橋接介面（br-lan）egress，依 DNAT 後的目的 IP 分類 ---
 	if [ "$wan_down" -gt 0 ]; then
-		modprobe ifb 2>/dev/null
-		# ifb 模組預設 numifbs=0，介面要自己建（已存在就沿用）。
-		ip link show "$IFBDEV" >/dev/null 2>&1 || ip link add "$IFBDEV" type ifb
-		ip link set "$IFBDEV" up 2>/dev/null
-		tc qdisc add dev "$WANDEV" handle ffff: ingress 2>/dev/null
-		tc filter add dev "$WANDEV" parent ffff: protocol ip pref 1 u32 match u32 0 0 \
-			action mirred egress redirect dev "$IFBDEV" 2>/dev/null
-		build_root "$IFBDEV" "$wan_down" || { fail "下載整形建立失敗，已還原"; return 1; }
-		shaped="$shaped $IFBDEV"
+		build_root "$LANDEV" "$wan_down" || { fail "下載整形建立失敗，已還原"; return 1; }
+		add_pool_classes "$LANDEV" "$wan_down" "$wifi_prio" "$lan_prio"
+		while read ip cid mac; do
+			[ -n "$ip" ] || continue
+			add_filter "$LANDEV" dst "$ip" "$cid" 200 || { fail "無法在 $LANDEV 建立下載分類規則，已還原"; return 1; }
+		done < "$HOSTFILE"
+		shaped="$shaped $LANDEV"
 	fi
 
-	# --- 上傳：pppoe-wan egress 依來源 IP 分類 ---
+	# --- 上傳：nftables 在 NAT 前依來源 IP 設定 mark，WAN egress 以 fw filter 分類 ---
 	if [ "$wan_up" -gt 0 ]; then
 		build_root "$WANDEV" "$wan_up" || { fail "上傳整形建立失敗，已還原"; return 1; }
+		add_pool_classes "$WANDEV" "$wan_up" "$wifi_prio" "$lan_prio"
+		add_fw_filter "$WANDEV" 10 100 || { fail "無法在 $WANDEV 建立 fw 分類規則（缺少 cls_fw？），已還原"; return 1; }
+		add_fw_filter "$WANDEV" 11 100 || { fail "無法在 $WANDEV 建立 fw 分類規則（缺少 cls_fw？），已還原"; return 1; }
+		setup_nft || { fail "無法建立 QoS 套用標記（nftables），已還原"; return 1; }
 		shaped="$shaped $WANDEV"
 	fi
 
-	# --- Wi-Fi / 有線 兩個整體優先權池 ---
-	if [ "$wan_down" -gt 0 ]; then
-		wp=$(( wan_down / 3 )); [ "$wp" -lt 100 ] && wp=100
-		lp=$(( wan_down / 3 )); [ "$lp" -lt 100 ] && lp=100
-		add_class "$IFBDEV" 10 "$wp" "$wan_down" "$wifi_prio"
-		add_class "$IFBDEV" 11 "$lp" "$wan_down" "$lan_prio"
-		for mac in $(wifi_ips); do
-			ip=$(lease_ip "$mac")
-			[ -n "$ip" ] && add_filter "$IFBDEV" dst "$ip" 10 200
-		done
-	fi
-	if [ "$wan_up" -gt 0 ]; then
-		wp=$(( wan_up / 3 )); [ "$wp" -lt 100 ] && wp=100
-		lp=$(( wan_up / 3 )); [ "$lp" -lt 100 ] && lp=100
-		add_class "$WANDEV" 10 "$wp" "$wan_up" "$wifi_prio"
-		add_class "$WANDEV" 11 "$lp" "$wan_up" "$lan_prio"
-		for mac in $(wifi_ips); do
-			ip=$(lease_ip "$mac")
-			[ -n "$ip" ] && add_filter "$WANDEV" src "$ip" 10 200
-		done
-	fi
-
-	# --- 個別裝置限速（pref 100 蓋過上面的池） ---
+	# --- 個別裝置限速／優先權（pref 100 蓋過池分類；nft 覆寫規則寫在池規則之後） ---
 	idx=100
 	devs=$(uci -q show likej_qos 2>/dev/null | sed -n 's/^likej_qos\.\([^=]*\)=device$/\1/p')
 	for sec in $devs; do
 		mac=$(cfg "$sec.mac")
 		[ -z "$mac" ] && continue
 		ip=$(lease_ip "$mac")
+		[ -z "$ip" ] && ip=$(arp_ip_by_mac "$mac")
 		[ -z "$ip" ] && continue
 		idx=$(( idx + 1 ))
 		down=$(num "$(cfg "$sec.down")")
 		up=$(num "$(cfg "$sec.up")")
 		prio=$(num "$(cfg "$sec.prio")"); [ -z "$prio" ] && prio=1
 
-		if [ -n "$up" ] && [ "$up" -gt 0 ] && [ "$wan_up" -gt 0 ]; then
-			ceil=$up; [ "$ceil" -gt "$wan_up" ] && ceil=$wan_up
-			add_class "$WANDEV" "$idx" "$up" "$ceil" "$prio"
-			add_filter "$WANDEV" src "$ip" "$idx" 100
-		elif [ "$wan_up" -gt 0 ] && [ "$prio" -lt 3 ]; then
-			# 只調優先權、沒有設限速：還是要建一個類別，否則沒有任何過濾規則
-			# 會把這台裝置放進去，優先權等於沒設（而畫面卻說已更新）。
-			# 保證頻寬給很小、上限給滿，讓它能借用剩餘頻寬。
-			g=$(( wan_up / 10 )); [ "$g" -lt 100 ] && g=100
-			add_class "$WANDEV" "$idx" "$g" "$wan_up" "$prio"
-			add_filter "$WANDEV" src "$ip" "$idx" 100
+		if [ "$wan_up" -gt 0 ]; then
+			if [ -n "$up" ] && [ "$up" -gt 0 ]; then
+				rate=$up; [ "$rate" -gt "$wan_up" ] && rate=$wan_up
+				add_class "$WANDEV" "$idx" "$rate" "$rate" "$prio"
+				add_fw_filter "$WANDEV" "$idx" 100 || { fail "無法建立裝置上傳分類規則，已還原"; return 1; }
+				add_upload_override "$ip" "$idx" || { fail "無法寫入裝置上傳標記規則，已還原"; return 1; }
+			elif [ "$prio" -lt 3 ]; then
+				# 只調優先權、沒有設限速：還是要建一個類別，否則沒有任何過濾規則
+				# 會把這台裝置放進去，優先權等於沒設（而畫面卻說已更新）。
+				# 保證頻寬給很小、上限給滿，讓它能借用剩餘頻寬。
+				g=$(( wan_up / 10 )); [ "$g" -lt 100 ] && g=100; [ "$g" -gt "$wan_up" ] && g=$wan_up
+				add_class "$WANDEV" "$idx" "$g" "$wan_up" "$prio"
+				add_fw_filter "$WANDEV" "$idx" 100 || { fail "無法建立裝置上傳分類規則，已還原"; return 1; }
+				add_upload_override "$ip" "$idx" || { fail "無法寫入裝置上傳標記規則，已還原"; return 1; }
+			fi
 		fi
-		if [ -n "$down" ] && [ "$down" -gt 0 ] && [ "$wan_down" -gt 0 ]; then
-			ceil=$down; [ "$ceil" -gt "$wan_down" ] && ceil=$wan_down
-			add_class "$IFBDEV" "$idx" "$down" "$ceil" "$prio"
-			add_filter "$IFBDEV" dst "$ip" "$idx" 100
-		elif [ "$wan_down" -gt 0 ] && [ "$prio" -lt 3 ]; then
-			g=$(( wan_down / 10 )); [ "$g" -lt 100 ] && g=100
-			add_class "$IFBDEV" "$idx" "$g" "$wan_down" "$prio"
-			add_filter "$IFBDEV" dst "$ip" "$idx" 100
+
+		if [ "$wan_down" -gt 0 ]; then
+			if [ -n "$down" ] && [ "$down" -gt 0 ]; then
+				rate=$down; [ "$rate" -gt "$wan_down" ] && rate=$wan_down
+				add_class "$LANDEV" "$idx" "$rate" "$rate" "$prio"
+				add_filter "$LANDEV" dst "$ip" "$idx" 100 || { fail "無法建立裝置下載分類規則，已還原"; return 1; }
+			elif [ "$prio" -lt 3 ]; then
+				g=$(( wan_down / 10 )); [ "$g" -lt 100 ] && g=100; [ "$g" -gt "$wan_down" ] && g=$wan_down
+				add_class "$LANDEV" "$idx" "$g" "$wan_down" "$prio"
+				add_filter "$LANDEV" dst "$ip" "$idx" 100 || { fail "無法建立裝置下載分類規則，已還原"; return 1; }
+			fi
 		fi
 	done
 
@@ -214,11 +266,16 @@ apply_all() {
 	for d in $shaped; do
 		shape_ok "$d" || { fail "設定沒有真的套用到 $d，已還原"; return 1; }
 	done
+	if [ "$wan_up" -gt 0 ] && ! "$NFT" list table inet likej_qos >/dev/null 2>&1; then
+		fail "QoS 上傳標記表沒有建立成功，已還原"
+		return 1
+	fi
 	if ! wan_ok; then
 		fail "套用後 WAN 介面異常，已還原"
 		return 1
 	fi
 
+	rm -f "$HOSTFILE"
 	echo "applied"
 }
 
@@ -226,16 +283,16 @@ status_all() {
 	# 第一行固定是版本：rpcd 的 ACL 只放行 status/apply/clear/pairs 這幾個確切參數，
 	# 多一個 version 子指令會被擋掉，所以版本併在 status 輸出裡給程式比對。
 	echo "version=$VERSION"
-	for d in "$WANDEV" "$IFBDEV" $(wifi_devs); do
+	for d in "$WANDEV" "$LANDEV" $(wifi_devs); do
 		echo "== $d"
 		tc qdisc show dev "$d" 2>/dev/null
-		tc class show dev "$d" 2>/dev/null | head -8
+		tc class show dev "$d" 2>/dev/null | head -12
 	done
 }
 
 # 給 likej.hub 用的配對查詢：輸出「MAC 來源 IP」對應，讓程式知道目前的分類方式。
 pairs_all() {
-	for mac in $(wifi_ips); do
+	for mac in $(wifi_macs); do
 		ip=$(lease_ip "$mac")
 		[ -n "$ip" ] && echo "$mac wifi $ip"
 	done

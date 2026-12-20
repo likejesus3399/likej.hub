@@ -156,7 +156,8 @@ dotnet run --project tests\RouterProbe\RouterProbe.csproj --no-build -- --clear-
 - 網路品質 QoS（OpenWrt）：可設定線路總上／下載頻寬與 Wi-Fi／有線優先權，個別裝置也能
   設定限速與優先權；這些設定要先把全域流量整形開啟並填好線路總頻寬才會生效，未開啟時
   個別限速會直接提示而不會假成功。設定存在 uci `likej_qos`，實際整形由程式自動安裝的
-  `/etc/likej-qos.sh` 負責；介面單位為 Mbps（1 MB/s ≈ 8 Mbps、1 Mbps ≈ 125 KB/s），可填小數、最低 0.1 Mbps；需要 `tc-full`、`kmod-sched-core`、`kmod-ifb`，ACL 也要允許寫入 `/etc`。
+  `/etc/likej-qos.sh` 負責；介面單位為 Mbps（1 MB/s ≈ 8 Mbps、1 Mbps ≈ 125 KB/s），可填小數、最低 0.1 Mbps；需要 `tc-full`、`kmod-sched-core`（HTB、cls_fw）與 nftables（fw4 內建），ACL 也要允許寫入 `/etc`。
+  v6 修正 NAT 造成個別限速／優先權分類不到：上傳在 prerouting（NAT 前）以 nftables 依來源 IP 設 mark，`pppoe-wan` 再用 tc `fw` filter 分類；下載的 HTB 掛在 LAN 橋接介面（`br-lan`）egress，依 DNAT 後的目的 IP 分類，因此 Wi-Fi、有線與橋接 AP 後方的用戶端都適用。
 - 上次資訊：裝置離線後仍會顯示上次的 IP、上次上線與上次離線時間。最後 IP 會寫進
   `device_history.json`，所以路由器把離線裝置的租約清掉之後，還是看得出它原本用哪個位址。
 - 多台路由器：左側「路由器」清單可以切換、新增與移除。每台都有自己的連線設定、輪詢、

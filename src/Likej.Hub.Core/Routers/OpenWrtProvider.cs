@@ -2644,7 +2644,7 @@ public sealed class OpenWrtProvider : IRouterProvider
     private static async Task<string?> ApplyQosAsync(OpenWrtUbus ubus, CancellationToken ct)
     {
         if (!await EnsureQosScriptAsync(ubus, ct))
-            return "路由器上沒有流量整形腳本，且無法自動安裝（ACL 未授權）。請確認路由器已安裝 tc-full／kmod-sched-core／kmod-ifb，且 ACL 允許寫入 /etc。";
+            return "路由器上沒有流量整形腳本，且無法自動安裝（ACL 未授權）。請確認路由器已安裝 tc-full／kmod-sched-core（HTB、cls_fw）與 nftables（fw4 內建），且 ACL 允許寫入 /etc。";
 
         try
         {

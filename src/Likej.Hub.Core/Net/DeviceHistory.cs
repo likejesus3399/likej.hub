@@ -193,11 +193,45 @@ public static class DeviceHistory
         {
             EnsureLoaded();
             if (!Records.TryGetValue(RouterPaths.DeviceKey(routerId, mac), out var rec)) return null;
-            return new DevicePresence(rec.Online, rec.Since, rec.Events.ToList(), rec.Baseline, rec.LastIp,
-                rec.LastWireless, rec.EverWireless, rec.LastName,
-                rec.LastSsid, rec.LastBand, rec.LastWifiGen);
+            return ToPresence(rec);
         }
     }
+
+    /// <summary>
+    /// 這台路由器在本機留過歷史的所有裝置（MAC + 最後狀態）。
+    /// 路由器租約過期後不再回報離線裝置時，用來把牠們補回清單。
+    /// </summary>
+    public static List<(string Mac, DevicePresence Presence)> All(string? routerId = null)
+    {
+        var prefix = RouterPaths.DeviceKey(routerId, "");
+        lock (Gate)
+        {
+            EnsureLoaded();
+            var result = new List<(string Mac, DevicePresence Presence)>();
+            foreach (var (key, rec) in Records)
+            {
+                string mac;
+                if (prefix.Length == 0)
+                {
+                    if (key.Contains('|')) continue;
+                    mac = key;
+                }
+                else
+                {
+                    if (!key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    mac = key[prefix.Length..];
+                }
+                if (mac.Length == 0) continue;
+                result.Add((mac, ToPresence(rec)));
+            }
+            return result;
+        }
+    }
+
+    private static DevicePresence ToPresence(Rec rec) =>
+        new(rec.Online, rec.Since, rec.Events.ToList(), rec.Baseline, rec.LastIp,
+            rec.LastWireless, rec.EverWireless, rec.LastName,
+            rec.LastSsid, rec.LastBand, rec.LastWifiGen);
 
     private static void EnsureLoaded()
     {

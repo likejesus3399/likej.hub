@@ -1426,6 +1426,61 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     private void SaveRemovedDevices() => RemovedDevices.Save(Config.Id, _removedOffline);
 
     /// <summary>
+    /// 路由器租約過期後就不再回報離線裝置；用本機 DeviceHistory 把曾經看過的裝置
+    /// 補回成離線列，讓它們一直留在清單裡，直到使用者手動刪除。
+    /// </summary>
+    private void MergeHistoricalClients(RouterInfo info)
+    {
+        var known = new HashSet<string>(
+            info.Clients.Select(c => (c.Mac ?? "").Trim()).Where(m => m.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
+        var missing = new List<(string Mac, DevicePresence Presence)>();
+        foreach (var item in DeviceHistory.All(Config.Id))
+        {
+            var mac = (item.Mac ?? "").Trim();
+            if (mac.Length == 0 || known.Contains(mac)) continue;
+            if (_removedOffline.Contains(mac.ToLowerInvariant())) continue;
+            known.Add(mac);
+            missing.Add((mac, item.Presence));
+        }
+        if (missing.Count == 0) return;
+
+        // 路由器已經不認得這台了，歷史裡的 Online 若還停在 true，順手記一次離線。
+        DeviceHistory.Observe(
+            missing.ToDictionary(m => m.Mac, _ => false, StringComparer.OrdinalIgnoreCase),
+            missing.Where(m => m.Presence.LastIp.Length > 0)
+                .ToDictionary(m => m.Mac, m => m.Presence.LastIp, StringComparer.OrdinalIgnoreCase),
+            routerId: Config.Id,
+            names: missing.Where(m => m.Presence.LastName.Length > 0)
+                .ToDictionary(m => m.Mac, m => m.Presence.LastName, StringComparer.OrdinalIgnoreCase));
+
+        var merged = new List<RouterClient>(info.Clients.Count + missing.Count);
+        merged.AddRange(info.Clients);
+        foreach (var (mac, old) in missing)
+        {
+            var p = DeviceHistory.Of(mac, Config.Id) ?? old;
+            var wasWifi = p.LastWireless ?? (p.EverWireless ? true : null);
+            merged.Add(new RouterClient(
+                Name: p.LastName,
+                Mac: mac,
+                Ip: "",
+                Wireless: false,
+                Online: false,
+                LinkIn: 0,
+                LinkOut: 0,
+                Signal: 0,
+                LastIp: p.LastIp,
+                LastOnline: p.LastOnline,
+                LastOffline: p.LastOffline,
+                LastWireless: wasWifi,
+                LastSsid: p.LastSsid,
+                LastBand: p.LastBand,
+                LastWifiGen: p.LastWifiGen));
+        }
+        info.Clients = merged;
+    }
+
+    /// <summary>
     /// 把使用者刪除過的離線裝置從清單過濾掉；同一台之後重新上線就自動解除隱藏。
     /// 只影響本機清單，路由器上的租約與設定完全不動。
     /// </summary>
@@ -1488,6 +1543,7 @@ public sealed class RouterViewModel : INotifyPropertyChanged
     private void Apply(RouterSnapshot snapshot)
     {
         var info = snapshot.Info;
+        MergeHistoricalClients(info);
         FilterRemovedClients(info);
         _info = info;
 

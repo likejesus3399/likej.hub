@@ -1475,7 +1475,8 @@ public sealed class RouterViewModel : INotifyPropertyChanged
                 LastWireless: wasWifi,
                 LastSsid: p.LastSsid,
                 LastBand: p.LastBand,
-                LastWifiGen: p.LastWifiGen));
+                LastWifiGen: p.LastWifiGen,
+                HistoricalOnly: true));
         }
         info.Clients = merged;
     }

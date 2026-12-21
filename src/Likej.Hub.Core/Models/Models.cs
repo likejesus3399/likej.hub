@@ -28,7 +28,8 @@ public sealed record RouterClient(
     string WifiGen = "",
     string LastSsid = "",
     string LastBand = "",
-    string LastWifiGen = "")
+    string LastWifiGen = "",
+    bool HistoricalOnly = false)
 {
     public string BestName =>
         !string.IsNullOrWhiteSpace(Name) ? Name :

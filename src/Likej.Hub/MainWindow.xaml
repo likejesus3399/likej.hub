@@ -213,6 +213,17 @@
                                     Visibility="{Binding IsRandomMac, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="隨機 MAC" FontSize="11" Foreground="{StaticResource AmberBrush}" />
                             </Border>
+                            <Border Background="{StaticResource InputBrush}"
+                                    BorderBrush="{StaticResource LineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding ShowHistoricalBadge, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="路由器已不再回報此裝置，僅保留本機歷史紀錄">
+                                <TextBlock Text="僅本機紀錄" FontSize="11" Foreground="{StaticResource TextDimBrush}" />
+                            </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding Detail}"
                                    Style="{StaticResource MonoText}"
@@ -291,6 +302,17 @@
                                     VerticalAlignment="Center"
                                     Visibility="{Binding IsRandomMac, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="隨機 MAC" FontSize="11" Foreground="{StaticResource AmberBrush}" />
+                            </Border>
+                            <Border Background="{StaticResource InputBrush}"
+                                    BorderBrush="{StaticResource LineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,2"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding ShowHistoricalBadge, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="路由器已不再回報此裝置，僅保留本機歷史紀錄">
+                                <TextBlock Text="僅本機紀錄" FontSize="11" Foreground="{StaticResource TextDimBrush}" />
                             </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding Detail}"

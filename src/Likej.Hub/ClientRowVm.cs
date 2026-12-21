@@ -49,6 +49,8 @@ public sealed class ClientRowVm : INotifyPropertyChanged
     public bool ShowSelf { get; private set; }
     public bool IsBlocked => _blocked;
     public bool CanDelete => !_client.Online && !ShowSelf;
+    /// <summary>路由器已不再回報、只靠本機歷史保留的離線裝置。</summary>
+    public bool ShowHistoricalBadge => _client.HistoricalOnly;
     public bool IsReserved => _reservedIp.Length > 0;
     public string ReservedIp => _reservedIp;
     public bool ShowType { get; private set; }
@@ -212,6 +214,7 @@ public sealed class ClientRowVm : INotifyPropertyChanged
                   (HasRate ? Environment.NewLine + "目前流量 " + _rateText : "") +
                   (HasTraffic ? Environment.NewLine + TrafficText : "") +
                   (IsReserved ? Environment.NewLine + "已設定固定 IP：" + _reservedIp : "") +
+                  (ShowHistoricalBadge ? Environment.NewLine + "路由器已不再回報此裝置，僅保留本機歷史紀錄。" : "") +
                   (IsRandomMac ? Environment.NewLine + "使用隨機（私人）MAC 位址，品牌與裝置類型通常無法從 MAC 判斷。" : "") +
                   (_blocked ? Environment.NewLine + "已被 MAC 過濾封鎖，無法連上外網。" : "") +
                   (string.IsNullOrWhiteSpace(_netNote) ? "" : Environment.NewLine + _netNote);
